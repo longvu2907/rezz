@@ -11,9 +11,23 @@ const Login = () => {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    // Fake authentication for now
-    if (username && password) {
+    
+    // Test credentials for demo purposes
+    const validCredentials = [
+      { username: 'admin', password: 'admin' },
+      { username: 'demo', password: 'demo' },
+      { username: 'test', password: 'test' },
+      { username: 'user', password: 'password' }
+    ];
+    
+    const isValid = validCredentials.some(
+      cred => cred.username === username && cred.password === password
+    );
+    
+    if (isValid) {
       navigate('/dashboard');
+    } else {
+      alert('Invalid credentials. Try: admin/admin, demo/demo, test/test, or user/password');
     }
   };
 
