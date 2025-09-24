@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { X, Check, ChevronDown, Pencil } from 'lucide-react';
 import { listFundNames, createPortfolio, getUserPortfolios, addFundToPortfolio, removeFundFromPortfolio, getPortfolioFunds } from '@/lib/data-adapter';
+import { supabase } from '@/integrations/supabase/client';
 
 interface FundSelectionWidgetProps {
   selectedFunds: string[];
@@ -51,9 +52,21 @@ const FundSelectionWidget = ({ selectedFunds, onFundsChange }: FundSelectionWidg
 
   useEffect(() => {
     if (currentPortfolio) {
-      setHasChanges(true);
+      // Check if funds have changed from original portfolio
+      const checkChanges = async () => {
+        try {
+          const currentFunds = await getPortfolioFunds(currentPortfolio.id);
+          const currentFundNames = currentFunds.map(f => f.fund_name).sort();
+          const selectedFundsSorted = [...selectedFunds].sort();
+          const hasActualChanges = JSON.stringify(currentFundNames) !== JSON.stringify(selectedFundsSorted);
+          setHasChanges(hasActualChanges);
+        } catch (error) {
+          console.error('Error checking changes:', error);
+        }
+      };
+      checkChanges();
     }
-  }, [selectedFunds]);
+  }, [selectedFunds, currentPortfolio]);
 
   const handleFundToggle = (fundName: string) => {
     if (selectedFunds.includes(fundName)) {
@@ -138,8 +151,14 @@ const FundSelectionWidget = ({ selectedFunds, onFundsChange }: FundSelectionWidg
     if (!currentPortfolio || !editedName.trim()) return;
     
     try {
-      // Update portfolio name logic would go here
-      // For now, just update local state
+      // Update the portfolio name in the database
+      const { error } = await supabase
+        .from('user_portfolios')
+        .update({ name: editedName })
+        .eq('id', currentPortfolio.id);
+      
+      if (error) throw error;
+      
       const updatedPortfolio = { ...currentPortfolio, name: editedName };
       setCurrentPortfolio(updatedPortfolio);
       setPortfolios(portfolios.map(p => p.id === currentPortfolio.id ? updatedPortfolio : p));

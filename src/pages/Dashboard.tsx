@@ -12,6 +12,8 @@ const Dashboard = () => {
   const [selectedFunds, setSelectedFunds] = useState<string[]>([]);
   const [dateRange, setDateRange] = useState<DateRange>('1Y');
   const [focusedFundId, setFocusedFundId] = useState<string | null>(null);
+  const [customStartMonth, setCustomStartMonth] = useState<string>('');
+  const [customDuration, setCustomDuration] = useState<DateRange>('1Y');
 
   return (
     <div className="min-h-screen bg-background">
@@ -31,6 +33,10 @@ const Dashboard = () => {
         <DateRangeFilter
           selectedRange={dateRange}
           onRangeChange={setDateRange}
+          customStartMonth={customStartMonth}
+          onCustomStartMonth={setCustomStartMonth}
+          customDuration={customDuration}
+          onCustomDuration={setCustomDuration}
         />
 
         <FundCardsList
@@ -38,6 +44,8 @@ const Dashboard = () => {
           dateRange={dateRange}
           focusedFundId={focusedFundId}
           onFundFocus={setFocusedFundId}
+          customStartMonth={customStartMonth}
+          customDuration={customDuration}
         />
 
         <Charts

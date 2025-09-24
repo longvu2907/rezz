@@ -3,12 +3,15 @@ import { PerformanceSummary, DateRange } from '@/types/fund';
 import { getDataAdapter } from '@/data/adapter';
 import { Badge } from '@/components/ui/badge';
 import { getSignalAtDate, getPeriodStats, getGraphs } from '@/lib/data-adapter';
+import { getDateRange } from '@/lib/date-utils';
 
 interface FundCardsListProps {
   selectedFunds: string[];
   dateRange: DateRange;
   focusedFundId: string | null;
   onFundFocus: (fundId: string) => void;
+  customStartMonth?: string;
+  customDuration?: DateRange;
 }
 
 interface FundCardData {
@@ -18,7 +21,7 @@ interface FundCardData {
   graphUrl: string | null;
 }
 
-const FundCardsList = ({ selectedFunds, dateRange, focusedFundId, onFundFocus }: FundCardsListProps) => {
+const FundCardsList = ({ selectedFunds, dateRange, focusedFundId, onFundFocus, customStartMonth, customDuration }: FundCardsListProps) => {
   const [fundCards, setFundCards] = useState<FundCardData[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -36,24 +39,9 @@ const FundCardsList = ({ selectedFunds, dateRange, focusedFundId, onFundFocus }:
         setLoading(true);
         setError(null);
         
-        // Get date range for API calls
-        const endDate = new Date().toISOString().split('T')[0];
-        const startDate = new Date();
-        switch (dateRange) {
-          case '6M':
-            startDate.setMonth(startDate.getMonth() - 6);
-            break;
-          case '1Y':
-            startDate.setFullYear(startDate.getFullYear() - 1);
-            break;
-          case '3Y':
-            startDate.setFullYear(startDate.getFullYear() - 3);
-            break;
-          case '5Y':
-            startDate.setFullYear(startDate.getFullYear() - 5);
-            break;
-        }
-        const startDateISO = startDate.toISOString().split('T')[0];
+        // Get date range for API calls using fixed global date
+        const actualRange = dateRange === 'CUSTOM' ? (customDuration || '1Y') : dateRange;
+        const { startDate: startDateISO, endDate } = getDateRange(actualRange, customStartMonth);
 
         const cardData: FundCardData[] = [];
         
@@ -93,7 +81,7 @@ const FundCardsList = ({ selectedFunds, dateRange, focusedFundId, onFundFocus }:
     };
 
     loadFundCards();
-  }, [selectedFunds, dateRange, focusedFundId, onFundFocus]);
+  }, [selectedFunds, dateRange, focusedFundId, onFundFocus, customStartMonth, customDuration]);
 
   const getSignalColor = (signal: number) => {
     return signal >= 0.5 ? 'bg-brand text-white' : 'bg-signal-underweight text-white';
