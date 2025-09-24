@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { PerformanceSummary, DateRange } from '@/types/fund';
 import { getDataAdapter } from '@/data/adapter';
 import { Badge } from '@/components/ui/badge';
-import { getSignalAtDate, getPeriodStats, getGraphs } from '@/lib/data-adapter';
 import { getDateRange } from '@/lib/date-utils';
 
 interface FundCardsListProps {
@@ -43,28 +42,27 @@ const FundCardsList = ({ selectedFunds, dateRange, focusedFundId, onFundFocus, c
         const actualRange = dateRange === 'CUSTOM' ? (customDuration || '1Y') : dateRange;
         const { startDate: startDateISO, endDate } = getDateRange(actualRange, customStartMonth);
 
-        const cardData: FundCardData[] = [];
-        
-        for (const fundName of selectedFunds) {
-          try {
-            const [signal, stats, graphs] = await Promise.all([
-              getSignalAtDate(fundName, 'strategy0', endDate),
-              getPeriodStats(fundName, 'strategy0', startDateISO, endDate),
-              getGraphs(fundName, 'strategy0', startDateISO, endDate)
-            ]);
-            
-            const profitGraph = graphs.find(g => g.kind === 'profit_bar');
-            
-            cardData.push({
-              fundName,
-              signal: signal?.value || 0.5,
-              stats,
-              graphUrl: profitGraph?.url || null
-            });
-          } catch (err) {
-            console.error(`Error loading data for ${fundName}:`, err);
-          }
-        }
+        // Use the data adapter to get summaries
+        const adapter = getDataAdapter();
+        const summaries = await adapter.getSummaries(actualRange, {
+          funds: selectedFunds,
+          startDate: startDateISO,
+          endDate: endDate
+        });
+
+        const cardData: FundCardData[] = summaries.map(summary => ({
+          fundName: summary.fundName,
+          signal: summary.signal === 'OVERWEIGHT' ? 0.8 : summary.signal === 'UNDERWEIGHT' ? 0.2 : 0.5,
+          stats: {
+            base_xirr: summary.xirrSip,
+            smart_xirr: summary.xirrSmart,
+            base_capital: summary.investedSip,
+            smart_capital: summary.investedSmart,
+            avg_base_nav: null,
+            avg_smart_nav: null
+          },
+          graphUrl: null // Will be populated by adapter if available
+        }));
         
         setFundCards(cardData);
         

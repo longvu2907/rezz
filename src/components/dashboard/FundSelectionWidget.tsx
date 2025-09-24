@@ -5,8 +5,6 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { X, Check, ChevronDown, Pencil } from 'lucide-react';
-import { listFundNames, createPortfolio, getUserPortfolios, addFundToPortfolio, removeFundFromPortfolio, getPortfolioFunds } from '@/lib/data-adapter';
-import { supabase } from '@/integrations/supabase/client';
 
 interface FundSelectionWidgetProps {
   selectedFunds: string[];
@@ -27,13 +25,22 @@ const FundSelectionWidget = ({ selectedFunds, onFundsChange }: FundSelectionWidg
   useEffect(() => {
     const loadData = async () => {
       try {
-        const [fundList, portfolioList] = await Promise.all([
-          listFundNames(),
-          getUserPortfolios(),
-        ]);
-        setFundNames(fundList);
-        setFilteredFunds(fundList);
-        setPortfolios(portfolioList);
+        const adapter = getDataAdapter();
+        const fundList = await adapter.listFunds();
+        const fundNames = fundList.map(f => ({ name: f.name }));
+        
+        setFundNames(fundNames);
+        setFilteredFunds(fundNames);
+        
+        // Load saved portfolios from localStorage (until auth is implemented)
+        const savedPortfolios = JSON.parse(localStorage.getItem('user_portfolios') || '[]');
+        setPortfolios(savedPortfolios);
+        
+        // Load saved preset if exists
+        const savedPreset = await adapter.loadPreset();
+        if (savedPreset && savedPreset.length > 0) {
+          onFundsChange(savedPreset);
+        }
       } catch (error) {
         console.error('Failed to load data:', error);
       } finally {
@@ -41,7 +48,7 @@ const FundSelectionWidget = ({ selectedFunds, onFundsChange }: FundSelectionWidg
       }
     };
     loadData();
-  }, []);
+  }, [onFundsChange]);
 
   useEffect(() => {
     const filtered = fundNames.filter(fund =>
@@ -52,19 +59,14 @@ const FundSelectionWidget = ({ selectedFunds, onFundsChange }: FundSelectionWidg
 
   useEffect(() => {
     if (currentPortfolio) {
-      // Check if funds have changed from original portfolio
-      const checkChanges = async () => {
-        try {
-          const currentFunds = await getPortfolioFunds(currentPortfolio.id);
-          const currentFundNames = currentFunds.map(f => f.fund_name).sort();
-          const selectedFundsSorted = [...selectedFunds].sort();
-          const hasActualChanges = JSON.stringify(currentFundNames) !== JSON.stringify(selectedFundsSorted);
-          setHasChanges(hasActualChanges);
-        } catch (error) {
-          console.error('Error checking changes:', error);
-        }
-      };
-      checkChanges();
+      // Check if funds have changed from saved portfolio
+      const originalFunds = currentPortfolio.funds || [];
+      const selectedFundsSorted = [...selectedFunds].sort();
+      const originalFundsSorted = [...originalFunds].sort();
+      const hasActualChanges = JSON.stringify(originalFundsSorted) !== JSON.stringify(selectedFundsSorted);
+      setHasChanges(hasActualChanges);
+    } else {
+      setHasChanges(selectedFunds.length > 0);
     }
   }, [selectedFunds, currentPortfolio]);
 
@@ -82,12 +84,17 @@ const FundSelectionWidget = ({ selectedFunds, onFundsChange }: FundSelectionWidg
 
   const handleCreatePortfolio = async () => {
     try {
+      // For now, use localStorage since authentication isn't implemented
       const portfolioName = `Portfolio ${portfolios.length + 1}`;
-      const portfolio = await createPortfolio(portfolioName);
+      const portfolio = {
+        id: `portfolio_${Date.now()}`,
+        name: portfolioName,
+        created_at: new Date().toISOString()
+      };
       
-      for (const fundName of selectedFunds) {
-        await addFundToPortfolio(portfolio.id, fundName);
-      }
+      // Save to localStorage for now
+      const adapter = getDataAdapter();
+      await adapter.savePreset(selectedFunds);
       
       setCurrentPortfolio(portfolio);
       setPortfolios([...portfolios, portfolio]);
@@ -101,17 +108,21 @@ const FundSelectionWidget = ({ selectedFunds, onFundsChange }: FundSelectionWidg
     if (!currentPortfolio) return;
     
     try {
-      // Remove existing funds
-      const currentFunds = await getPortfolioFunds(currentPortfolio.id);
-      for (const fund of currentFunds) {
-        await removeFundFromPortfolio(currentPortfolio.id, fund.fund_name);
-      }
+      // Update portfolio with new funds
+      const updatedPortfolio = { ...currentPortfolio, funds: selectedFunds };
+      const updatedPortfolios = portfolios.map(p => 
+        p.id === currentPortfolio.id ? updatedPortfolio : p
+      );
       
-      // Add new funds
-      for (const fundName of selectedFunds) {
-        await addFundToPortfolio(currentPortfolio.id, fundName);
-      }
+      // Save to localStorage
+      localStorage.setItem('user_portfolios', JSON.stringify(updatedPortfolios));
       
+      // Save as preset
+      const adapter = getDataAdapter();
+      await adapter.savePreset(selectedFunds);
+      
+      setCurrentPortfolio(updatedPortfolio);
+      setPortfolios(updatedPortfolios);
       setHasChanges(false);
     } catch (error) {
       console.error('Failed to save portfolio:', error);
@@ -121,14 +132,22 @@ const FundSelectionWidget = ({ selectedFunds, onFundsChange }: FundSelectionWidg
   const handleSaveAsNew = async () => {
     try {
       const portfolioName = `Portfolio ${portfolios.length + 1}`;
-      const portfolio = await createPortfolio(portfolioName);
+      const portfolio = {
+        id: `portfolio_${Date.now()}`,
+        name: portfolioName,
+        funds: selectedFunds,
+        created_at: new Date().toISOString()
+      };
       
-      for (const fundName of selectedFunds) {
-        await addFundToPortfolio(portfolio.id, fundName);
-      }
+      const updatedPortfolios = [...portfolios, portfolio];
+      localStorage.setItem('user_portfolios', JSON.stringify(updatedPortfolios));
+      
+      // Save as preset
+      const adapter = getDataAdapter();
+      await adapter.savePreset(selectedFunds);
       
       setCurrentPortfolio(portfolio);
-      setPortfolios([...portfolios, portfolio]);
+      setPortfolios(updatedPortfolios);
       setHasChanges(false);
     } catch (error) {
       console.error('Failed to create new portfolio:', error);
@@ -137,9 +156,7 @@ const FundSelectionWidget = ({ selectedFunds, onFundsChange }: FundSelectionWidg
 
   const handlePortfolioClick = async (portfolio: any) => {
     try {
-      const funds = await getPortfolioFunds(portfolio.id);
-      const fundNames = funds.map(f => f.fund_name);
-      onFundsChange(fundNames);
+      onFundsChange(portfolio.funds || []);
       setCurrentPortfolio(portfolio);
       setHasChanges(false);
     } catch (error) {
@@ -151,17 +168,15 @@ const FundSelectionWidget = ({ selectedFunds, onFundsChange }: FundSelectionWidg
     if (!currentPortfolio || !editedName.trim()) return;
     
     try {
-      // Update the portfolio name in the database
-      const { error } = await supabase
-        .from('user_portfolios')
-        .update({ name: editedName })
-        .eq('id', currentPortfolio.id);
-      
-      if (error) throw error;
-      
       const updatedPortfolio = { ...currentPortfolio, name: editedName };
+      const updatedPortfolios = portfolios.map(p => 
+        p.id === currentPortfolio.id ? updatedPortfolio : p
+      );
+      
+      localStorage.setItem('user_portfolios', JSON.stringify(updatedPortfolios));
+      
       setCurrentPortfolio(updatedPortfolio);
-      setPortfolios(portfolios.map(p => p.id === currentPortfolio.id ? updatedPortfolio : p));
+      setPortfolios(updatedPortfolios);
       setIsEditingName(false);
     } catch (error) {
       console.error('Failed to update portfolio name:', error);
