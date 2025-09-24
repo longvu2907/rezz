@@ -8,10 +8,10 @@ interface DateRangeFilterProps {
 
 const DateRangeFilter = ({ selectedRange, onRangeChange }: DateRangeFilterProps) => {
   const ranges: { value: DateRange; label: string }[] = [
-    { value: '6M', label: '6M' },
-    { value: '1Y', label: '1Y' },
-    { value: '3Y', label: '3Y' },
-    { value: '5Y', label: '5Y' },
+    { value: '6M', label: 'Last 6M' },
+    { value: '1Y', label: 'Last 1Y' },
+    { value: '3Y', label: 'Last 3Y' },
+    { value: '5Y', label: 'Last 5Y' },
     { value: 'CUSTOM', label: 'Custom' },
   ];
 
@@ -29,7 +29,8 @@ const DateRangeFilter = ({ selectedRange, onRangeChange }: DateRangeFilterProps)
               : "border-border text-foreground hover:bg-hover"
           }
         >
-          {range.label}
+          {selectedRange === 'CUSTOM' && range.value !== 'CUSTOM' ? 
+            range.label.replace('Last ', '') : range.label}
         </Button>
       ))}
     </div>
