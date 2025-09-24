@@ -1,21 +1,14 @@
 import { supabase } from './supabase';
 
 export async function listFundNames() {
-  // try ui_fund_names first, then ui_funds, finally fallback to main funds table
-  const { data: namesData, error: namesError } = await supabase.from('ui_fund_names').select('name').order('name');
-  if (!namesError && namesData) {
-    return namesData;
+  // prefer ui_fund_names; fallback to ui_funds if the first is missing
+  const { data, error } = await supabase.from('ui_fund_names').select('name').order('name');
+  if (error && error.message?.includes('ui_fund_names')) {
+    const alt = await supabase.from('ui_funds').select('name').order('name');
+    if (alt.error) throw alt.error;
+    return alt.data ?? [];
   }
-  
-  const { data: uiFundsData, error: uiFundsError } = await supabase.from('ui_funds').select('name').order('name');
-  if (!uiFundsError && uiFundsData) {
-    return uiFundsData;
-  }
-  
-  // fallback to main funds table
-  const { data: fundsData, error: fundsError } = await supabase.from('funds').select('name').order('name');
-  if (fundsError) throw fundsError;
-  return fundsData ?? [];
+  return data ?? [];
 }
 
 export async function getLatestSignal(scheme: string, strategyName = 'strategy0') {
