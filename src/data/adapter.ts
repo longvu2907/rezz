@@ -228,6 +228,69 @@ class SupabaseAdapter implements DataAdapter {
     leads.push({ ...payload, timestamp: Date.now() });
     localStorage.setItem('rezz_leads', JSON.stringify(leads));
   }
+
+  // Portfolio management using Supabase
+  async createPortfolio(name: string) {
+    const { supabase } = await import('@/lib/supabase');
+    const { data, error } = await supabase
+      .from('user_portfolios')
+      .insert({ name })
+      .select()
+      .single();
+    if (error) throw error;
+    return data;
+  }
+
+  async getUserPortfolios() {
+    const { supabase } = await import('@/lib/supabase');
+    const { data, error } = await supabase
+      .from('user_portfolios')
+      .select('id,name,created_at')
+      .order('created_at', { ascending: false });
+    if (error) throw error;
+    return data || [];
+  }
+
+  async updatePortfolioName(portfolioId: string, name: string) {
+    const { supabase } = await import('@/lib/supabase');
+    const { error } = await supabase
+      .from('user_portfolios')
+      .update({ name })
+      .eq('id', portfolioId);
+    if (error) throw error;
+  }
+
+  async addFundToPortfolio(portfolioId: string, fundName: string, weight = 1.0) {
+    const { supabase } = await import('@/lib/supabase');
+    const { error } = await supabase
+      .from('portfolio_funds')
+      .upsert(
+        [{ portfolio_id: portfolioId, fund_name: fundName, weight }],
+        { onConflict: 'portfolio_id,fund_name' }
+      );
+    if (error) throw error;
+  }
+
+  async getPortfolioFunds(portfolioId: string) {
+    const { supabase } = await import('@/lib/supabase');
+    const { data, error } = await supabase
+      .from('portfolio_funds')
+      .select('*')
+      .eq('portfolio_id', portfolioId)
+      .order('fund_name');
+    if (error) throw error;
+    return data || [];
+  }
+
+  async removeFundFromPortfolio(portfolioId: string, fundName: string) {
+    const { supabase } = await import('@/lib/supabase');
+    const { error } = await supabase
+      .from('portfolio_funds')
+      .delete()
+      .eq('portfolio_id', portfolioId)
+      .eq('fund_name', fundName);
+    if (error) throw error;
+  }
 }
 
 // Factory function

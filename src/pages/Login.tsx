@@ -3,31 +3,28 @@ import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { loginWithUsernamePassword } from '@/lib/auth';
 
 const Login = () => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
   const navigate = useNavigate();
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setLoading(true);
+    setError('');
     
-    // Test credentials for demo purposes
-    const validCredentials = [
-      { username: 'admin', password: 'admin' },
-      { username: 'demo', password: 'demo' },
-      { username: 'test', password: 'test' },
-      { username: 'user', password: 'password' }
-    ];
-    
-    const isValid = validCredentials.some(
-      cred => cred.username === username && cred.password === password
-    );
-    
-    if (isValid) {
+    try {
+      await loginWithUsernamePassword(username, password);
       navigate('/dashboard');
-    } else {
-      alert('Invalid credentials. Try: admin/admin, demo/demo, test/test, or user/password');
+    } catch (err: any) {
+      console.error('Login error:', err);
+      setError(err.message || 'Login failed. Please try again.');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -39,6 +36,12 @@ const Login = () => {
         </div>
         
         <form onSubmit={handleSubmit} className="space-y-6">
+          {error && (
+            <div className="text-sm text-red-600 bg-red-50 p-3 rounded border border-red-200">
+              {error}
+            </div>
+          )}
+          
           <div className="space-y-2">
             <Label htmlFor="username">Username</Label>
             <Input
@@ -47,6 +50,7 @@ const Login = () => {
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               required
+              disabled={loading}
               className="border-border"
             />
           </div>
@@ -59,15 +63,17 @@ const Login = () => {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
+              disabled={loading}
               className="border-border"
             />
           </div>
           
           <Button
             type="submit"
+            disabled={loading}
             className="w-full bg-brand hover:bg-brand/90 text-brand-foreground"
           >
-            Sign In
+            {loading ? 'Signing In...' : 'Sign In'}
           </Button>
         </form>
       </div>
