@@ -295,6 +295,6 @@ class SupabaseAdapter implements DataAdapter {
 
 // Factory function
 export function getDataAdapter(): DataAdapter {
-  // Use Supabase adapter now
-  return new SupabaseAdapter();
+  // Use Files adapter for now due to Supabase query timeouts
+  return new FilesAdapter();
 }
