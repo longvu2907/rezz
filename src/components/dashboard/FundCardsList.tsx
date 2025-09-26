@@ -67,11 +67,13 @@ const FundCardsList = ({ selectedFunds, dateRange, focusedFundId, onFundFocus, c
         // For each selected fund name, call getPeriodStats, getSignalAtDate(today), and getGraphs(kind='profit_bar')
         const cardData: FundCardData[] = [];
         for (const fundName of selectedFunds) {
+          console.log(`Loading data for fund: ${fundName}, range: ${startDateISO} to ${endDateISO}`);
           const [stats, signal, graph] = await Promise.all([
             getPeriodStats(fundName, startDateISO, endDateISO),
             getSignalAtDate(fundName, endDateISO),
             getGraphs(fundName, startDateISO, endDateISO),
           ]);
+          console.log(`Data loaded for ${fundName}:`, { stats, signal, graph });
 
           const signalValue = signal?.value ?? 0.5; // default neutral if missing
           cardData.push({

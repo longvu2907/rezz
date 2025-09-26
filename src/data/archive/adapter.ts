@@ -112,7 +112,7 @@ class SupabaseAdapter implements DataAdapter {
 
   async getSummaries(range: DateRange): Promise<PerformanceSummary[]> {
     const funds = await this.listFunds();
-    const { getLatestSignal, getPeriodStats } = await import('@/lib/data-adapter');
+    const { getSignalAtDate, getPeriodStats } = await import('@/lib/data-adapter');
     
     const summaries: PerformanceSummary[] = [];
     const { start, end } = this.getDateRange(range);
@@ -120,8 +120,8 @@ class SupabaseAdapter implements DataAdapter {
     for (const fund of funds) {
       try {
         const [signal, stats] = await Promise.all([
-          getLatestSignal(fund.name),
-          getPeriodStats(fund.name, 'strategy0', start, end)
+          getSignalAtDate(fund.name, end),
+          getPeriodStats(fund.name, start, end)
         ]);
         
         const signalValue = signal?.value || 0.5;
