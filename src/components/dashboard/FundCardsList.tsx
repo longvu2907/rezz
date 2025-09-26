@@ -1,8 +1,12 @@
 import { useEffect, useState } from 'react';
-import { PerformanceSummary, DateRange } from '@/types/fund';
-import { getDataAdapter } from '@/data/adapter';
+import { DateRange } from '@/types/fund';
+import {
+  getPeriodStats,
+  getSignalAtDate,
+  getGraphs,
+  listFundNames,
+} from '@/data/adapter';
 import { Badge } from '@/components/ui/badge';
-import { getDateRange } from '@/lib/date-utils';
 
 interface FundCardsListProps {
   selectedFunds: string[];
@@ -38,31 +42,52 @@ const FundCardsList = ({ selectedFunds, dateRange, focusedFundId, onFundFocus, c
         setLoading(true);
         setError(null);
         
-        // Get date range for API calls using fixed global date
-        const actualRange = dateRange === 'CUSTOM' ? (customDuration || '1Y') : dateRange;
-        const { startDate: startDateISO, endDate } = getDateRange(actualRange, customStartMonth);
+        // Compute real today's date and start date based on selected duration
+        const endDateISO = new Date().toISOString().split('T')[0];
+        const startDateObj = new Date();
+        const rangeToUse: DateRange = dateRange === 'CUSTOM' ? (customDuration || '1Y') : dateRange;
+        switch (rangeToUse) {
+          case '6M':
+            startDateObj.setMonth(startDateObj.getMonth() - 6);
+            break;
+          case '1Y':
+            startDateObj.setFullYear(startDateObj.getFullYear() - 1);
+            break;
+          case '3Y':
+            startDateObj.setFullYear(startDateObj.getFullYear() - 3);
+            break;
+          case '5Y':
+            startDateObj.setFullYear(startDateObj.getFullYear() - 5);
+            break;
+          default:
+            startDateObj.setFullYear(startDateObj.getFullYear() - 1);
+        }
+        const startDateISO = startDateObj.toISOString().split('T')[0];
 
-        // Use the data adapter to get summaries
-        const adapter = getDataAdapter();
-        const summaries = await adapter.getSummaries(actualRange, {
-          funds: selectedFunds,
-          startDate: startDateISO,
-          endDate: endDate
-        });
+        // For each selected fund name, call getPeriodStats, getSignalAtDate(today), and getGraphs(kind='profit_bar')
+        const cardData: FundCardData[] = [];
+        for (const fundName of selectedFunds) {
+          const [stats, signal, graph] = await Promise.all([
+            getPeriodStats(fundName, startDateISO, endDateISO),
+            getSignalAtDate(fundName, endDateISO),
+            getGraphs(fundName, startDateISO, endDateISO),
+          ]);
 
-        const cardData: FundCardData[] = summaries.map(summary => ({
-          fundName: summary.fundName,
-          signal: summary.signal === 'OVERWEIGHT' ? 0.8 : summary.signal === 'UNDERWEIGHT' ? 0.2 : 0.5,
-          stats: {
-            base_xirr: summary.xirrSip,
-            smart_xirr: summary.xirrSmart,
-            base_capital: summary.investedSip,
-            smart_capital: summary.investedSmart,
-            avg_base_nav: null,
-            avg_smart_nav: null
-          },
-          graphUrl: null // Will be populated by adapter if available
-        }));
+          const signalValue = signal?.value ?? 0.5; // default neutral if missing
+          cardData.push({
+            fundName,
+            signal: signalValue,
+            stats: stats || {
+              base_xirr: null,
+              smart_xirr: null,
+              base_capital: null,
+              smart_capital: null,
+              avg_base_nav: null,
+              avg_smart_nav: null,
+            },
+            graphUrl: graph?.url || null,
+          });
+        }
         
         setFundCards(cardData);
         

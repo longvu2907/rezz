@@ -3,8 +3,8 @@ import { DateRange } from '@/types/fund';
 import FundSelectionWidget from '@/components/dashboard/FundSelectionWidget';
 import DateRangeFilter from '@/components/dashboard/DateRangeFilter';
 import FundCardsList from '@/components/dashboard/FundCardsList';
-import Charts from '@/components/dashboard/Charts';
-import CtaStepper from '@/components/dashboard/CtaStepper';
+// Charts removed
+// CtaStepper removed
 import Explainer from '@/components/dashboard/Explainer';
 import Faq from '@/components/dashboard/Faq';
 
@@ -48,14 +48,9 @@ const Dashboard = () => {
           customDuration={customDuration}
         />
 
-        <Charts
-          focusedFundId={focusedFundId}
-          dateRange={dateRange}
-        />
+        {/* Charts removed */}
 
         <Explainer />
-
-        <CtaStepper availableFunds={selectedFunds} />
 
         <Faq />
       </div>

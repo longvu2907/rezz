@@ -1,5 +1,8 @@
 import { supabase } from './supabase';
 
+// Global strategy name
+const GLOBAL_STRATEGY_NAME = 'strategy0';
+
 export async function listFundNames() {
   // prefer ui_fund_names; fallback to ui_funds if the first is missing
   const { data, error } = await supabase.from('ui_fund_names').select('name').order('name');
@@ -11,24 +14,24 @@ export async function listFundNames() {
   return data ?? [];
 }
 
-export async function getLatestSignal(scheme: string, strategyName = 'strategy0') {
-  const { data, error } = await supabase
-    .from('ui_latest_probability')
-    .select('prob_date, p_cheap')
-    .eq('scheme', scheme)
-    .eq('strategy_name', strategyName)
-    .limit(1);
-  if (error) throw error;
-  const row = data?.[0];
-  return row ? { date: row.prob_date as string, value: row.p_cheap as number } : null;
-}
+// export async function getLatestSignal(scheme: string, strategyName = 'strategy0') {
+//   const { data, error } = await supabase
+//     .from('ui_latest_probability')
+//     .select('prob_date, p_cheap')
+//     .eq('scheme', scheme)
+//     .eq('strategy_name', strategyName)
+//     .limit(1);
+//   if (error) throw error;
+//   const row = data?.[0];
+//   return row ? { date: row.prob_date as string, value: row.p_cheap as number } : null;
+// }
 
-export async function getSignalAtDate(scheme: string, strategyName: string, dateISO: string) {
+export async function getSignalAtDate(scheme: string, dateISO: string) {
   const { data, error } = await supabase
     .from('ui_probabilities')
     .select('dt, p_cheap')
     .eq('scheme', scheme)
-    .eq('strategy_name', strategyName)
+    .eq('strategy_name', GLOBAL_STRATEGY_NAME)
     .eq('dt', dateISO)
     .limit(1);
   if (error) throw error;
@@ -38,7 +41,6 @@ export async function getSignalAtDate(scheme: string, strategyName: string, date
 
 export async function getPeriodStats(
   scheme: string,
-  strategyName = 'strategy0',
   startISO: string,
   endISO: string
 ) {
@@ -46,7 +48,7 @@ export async function getPeriodStats(
     .from('ui_period_stats')
     .select('start_date,end_date,base_xirr,smart_xirr,base_capital,smart_capital,avg_base_nav,avg_smart_nav,excess_xirr,period_window')
     .eq('scheme', scheme)
-    .eq('strategy_name', strategyName)
+    .eq('strategy_name', GLOBAL_STRATEGY_NAME)
     .eq('start_date', startISO)
     .eq('end_date', endISO)
     .limit(1);
@@ -56,19 +58,21 @@ export async function getPeriodStats(
 
 export async function getGraphs(
   scheme: string,
-  strategyName = 'strategy0',
   startISO: string,
-  endISO: string
+  endISO: string,
+  kind = 'profit_bar'
 ) {
   const { data, error } = await supabase
     .from('ui_fund_graphs')
     .select('kind,url,start_date,end_date')
     .eq('scheme', scheme)
-    .eq('strategy_name', strategyName)
+    .eq('strategy_name', GLOBAL_STRATEGY_NAME)
     .eq('start_date', startISO)
-    .eq('end_date', endISO);
+    .eq('end_date', endISO)
+    .eq('kind', kind)
+    .limit(1);
   if (error) throw error;
-  return data ?? [];
+  return data?.[0] ?? null;
 }
 
 export async function getBaseEvents(scheme: string, startISO: string, endISO: string) {

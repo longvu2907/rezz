@@ -1,6 +1,12 @@
 import { useState, useEffect } from 'react';
 import { Fund } from '@/types/fund';
-import { getDataAdapter } from '@/data/adapter';
+import {
+  listFundNames,
+  getUserPortfolios,
+  createPortfolioWithSchemes,
+  replacePortfolioFundsByScheme,
+  renamePortfolio,
+} from '@/data/adapter';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -20,33 +26,34 @@ const FundSelectionWidget = ({ selectedFunds, onFundsChange }: FundSelectionWidg
   const [isEditingName, setIsEditingName] = useState(false);
   const [editedName, setEditedName] = useState('');
   const [hasChanges, setHasChanges] = useState(false);
+  const [portfolioFundsById, setPortfolioFundsById] = useState<Record<string, string[]>>({});
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const loadData = async () => {
       try {
-        const adapter = getDataAdapter();
-        const fundList = await adapter.listFunds();
+        const fundList = await listFundNames();
         const fundNames = fundList.map(f => ({ name: f.name }));
         
         setFundNames(fundNames);
         setFilteredFunds(fundNames);
         
-        // Load user portfolios from Supabase
+        // Load user portfolios from Supabase and build local mapping of portfolio -> funds
         try {
-          const supabaseAdapter = adapter as any;
-          if (supabaseAdapter.getUserPortfolios) {
-            const userPortfolios = await supabaseAdapter.getUserPortfolios();
-            setPortfolios(userPortfolios);
+          const userPortfolios = await getUserPortfolios();
+          setPortfolios(userPortfolios);
+
+          const map: Record<string, string[]> = {};
+          for (const p of userPortfolios || []) {
+            const nested = (p && (p.funds || p.items || p.portfolio_funds)) || [];
+            const names = (nested as any[])
+              .map((it: any) => it?.scheme || it?.fund_name || it?.name)
+              .filter(Boolean);
+            if (p?.id) map[p.id] = names as string[];
           }
+          setPortfolioFundsById(map);
         } catch (error) {
           console.error('Failed to load portfolios:', error);
-        }
-        
-        // Load saved preset if exists
-        const savedPreset = await adapter.loadPreset();
-        if (savedPreset && savedPreset.length > 0) {
-          onFundsChange(savedPreset);
         }
       } catch (error) {
         console.error('Failed to load data:', error);
@@ -92,21 +99,25 @@ const FundSelectionWidget = ({ selectedFunds, onFundsChange }: FundSelectionWidg
   const handleCreatePortfolio = async () => {
     try {
       const portfolioName = `Portfolio ${portfolios.length + 1}`;
-      const adapter = getDataAdapter() as any;
-      
-      // Create portfolio in Supabase
-      const portfolio = await adapter.createPortfolio(portfolioName);
-      
-      // Add selected funds to portfolio
-      for (const fundName of selectedFunds) {
-        await adapter.addFundToPortfolio(portfolio.id, fundName);
+      await createPortfolioWithSchemes(portfolioName, selectedFunds);
+
+      // Refresh portfolios and mapping
+      const userPortfolios = await getUserPortfolios();
+      setPortfolios(userPortfolios);
+      const map: Record<string, string[]> = {};
+      for (const p of userPortfolios || []) {
+        const nested = (p && (p.funds || p.items || p.portfolio_funds)) || [];
+        const names = (nested as any[])
+          .map((it: any) => it?.scheme || it?.fund_name || it?.name)
+          .filter(Boolean);
+        if (p?.id) map[p.id] = names as string[];
       }
-      
-      // Save as preset
-      await adapter.savePreset(selectedFunds);
-      
-      setCurrentPortfolio(portfolio);
-      setPortfolios([...portfolios, portfolio]);
+      setPortfolioFundsById(map);
+
+      // Set current portfolio to the last/most recent item
+      if (userPortfolios && userPortfolios.length > 0) {
+        setCurrentPortfolio(userPortfolios[0]);
+      }
       setHasChanges(false);
     } catch (error) {
       console.error('Failed to create portfolio:', error);
@@ -117,28 +128,20 @@ const FundSelectionWidget = ({ selectedFunds, onFundsChange }: FundSelectionWidg
     if (!currentPortfolio) return;
     
     try {
-      const adapter = getDataAdapter() as any;
-      
-      // Get current portfolio funds
-      const currentFunds = await adapter.getPortfolioFunds(currentPortfolio.id);
-      const currentFundNames = currentFunds.map((f: any) => f.fund_name);
-      
-      // Remove funds that are no longer selected
-      for (const fundName of currentFundNames) {
-        if (!selectedFunds.includes(fundName)) {
-          await adapter.removeFundFromPortfolio(currentPortfolio.id, fundName);
-        }
+      await replacePortfolioFundsByScheme(currentPortfolio.id, selectedFunds);
+
+      // Refresh portfolios and mapping
+      const userPortfolios = await getUserPortfolios();
+      setPortfolios(userPortfolios);
+      const map: Record<string, string[]> = {};
+      for (const p of userPortfolios || []) {
+        const nested = (p && (p.funds || p.items || p.portfolio_funds)) || [];
+        const names = (nested as any[])
+          .map((it: any) => it?.scheme || it?.fund_name || it?.name)
+          .filter(Boolean);
+        if (p?.id) map[p.id] = names as string[];
       }
-      
-      // Add new funds
-      for (const fundName of selectedFunds) {
-        if (!currentFundNames.includes(fundName)) {
-          await adapter.addFundToPortfolio(currentPortfolio.id, fundName);
-        }
-      }
-      
-      // Save as preset
-      await adapter.savePreset(selectedFunds);
+      setPortfolioFundsById(map);
       
       setHasChanges(false);
     } catch (error) {
@@ -149,21 +152,23 @@ const FundSelectionWidget = ({ selectedFunds, onFundsChange }: FundSelectionWidg
   const handleSaveAsNew = async () => {
     try {
       const portfolioName = `Portfolio ${portfolios.length + 1}`;
-      const adapter = getDataAdapter() as any;
-      
-      // Create new portfolio in Supabase
-      const portfolio = await adapter.createPortfolio(portfolioName);
-      
-      // Add selected funds to new portfolio
-      for (const fundName of selectedFunds) {
-        await adapter.addFundToPortfolio(portfolio.id, fundName);
+      await createPortfolioWithSchemes(portfolioName, selectedFunds);
+
+      const userPortfolios = await getUserPortfolios();
+      setPortfolios(userPortfolios);
+      const map: Record<string, string[]> = {};
+      for (const p of userPortfolios || []) {
+        const nested = (p && (p.funds || p.items || p.portfolio_funds)) || [];
+        const names = (nested as any[])
+          .map((it: any) => it?.scheme || it?.fund_name || it?.name)
+          .filter(Boolean);
+        if (p?.id) map[p.id] = names as string[];
       }
-      
-      // Save as preset
-      await adapter.savePreset(selectedFunds);
-      
-      setCurrentPortfolio(portfolio);
-      setPortfolios([...portfolios, portfolio]);
+      setPortfolioFundsById(map);
+
+      if (userPortfolios && userPortfolios.length > 0) {
+        setCurrentPortfolio(userPortfolios[0]);
+      }
       setHasChanges(false);
     } catch (error) {
       console.error('Failed to create new portfolio:', error);
@@ -172,15 +177,12 @@ const FundSelectionWidget = ({ selectedFunds, onFundsChange }: FundSelectionWidg
 
   const handlePortfolioClick = async (portfolio: any) => {
     try {
-      const adapter = getDataAdapter() as any;
-      const portfolioFunds = await adapter.getPortfolioFunds(portfolio.id);
-      const fundNames = portfolioFunds.map((f: any) => f.fund_name);
-      
+      const fundNames = portfolioFundsById[portfolio.id] || [];
       onFundsChange(fundNames);
       setCurrentPortfolio(portfolio);
       setHasChanges(false);
     } catch (error) {
-      console.error('Failed to load portfolio:', error);
+      console.error('Failed to load portfolio from local mapping:', error);
     }
   };
 
@@ -188,16 +190,13 @@ const FundSelectionWidget = ({ selectedFunds, onFundsChange }: FundSelectionWidg
     if (!currentPortfolio || !editedName.trim()) return;
     
     try {
-      const adapter = getDataAdapter() as any;
-      await adapter.updatePortfolioName(currentPortfolio.id, editedName);
+      await renamePortfolio(currentPortfolio.id, editedName);
       
-      const updatedPortfolio = { ...currentPortfolio, name: editedName };
-      const updatedPortfolios = portfolios.map(p => 
-        p.id === currentPortfolio.id ? updatedPortfolio : p
-      );
-      
-      setCurrentPortfolio(updatedPortfolio);
-      setPortfolios(updatedPortfolios);
+      // Refresh portfolios to reflect rename
+      const userPortfolios = await getUserPortfolios();
+      setPortfolios(userPortfolios);
+      const updated = userPortfolios.find((p: any) => p.id === currentPortfolio.id) || currentPortfolio;
+      setCurrentPortfolio(updated);
       setIsEditingName(false);
     } catch (error) {
       console.error('Failed to update portfolio name:', error);
