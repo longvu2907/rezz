@@ -1,118 +1,132 @@
-import { useState, useEffect } from 'react';
-import { Fund } from '@/types/fund';
+'use client';
+
+import { useMemo, useState, useEffect } from 'react';
 import {
-  listFundNames,
-  getUserPortfolios,
   createPortfolioWithSchemes,
-  replacePortfolioFundsByScheme,
+  getUserPortfolios,
   renamePortfolio,
-} from '@/data/adapter';
-import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
+  updatePortfolioFunds,
+} from '@/actions/actions';
 import { Badge } from '@/components/ui/badge';
-import { X, Check, ChevronDown, Pencil } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { UserPortfolio } from '@/db/schema';
+import { useFundStore } from '@/store/fund.store';
+import { Check, X, Pencil, Loader2, ChevronDown } from 'lucide-react';
+import { formatFundName } from '@/lib/utils';
 
 interface FundSelectionWidgetProps {
-  selectedFunds: string[];
-  onFundsChange: (funds: string[]) => void;
+  fundNames: { name: string; displayName: string }[];
 }
 
-const FundSelectionWidget = ({ selectedFunds, onFundsChange }: FundSelectionWidgetProps) => {
-  const [fundNames, setFundNames] = useState<{name: string}[]>([]);
+const FundSelectionWidget = ({ fundNames }: FundSelectionWidgetProps) => {
+  const { selectedFunds, setSelectedFunds } = useFundStore();
   const [searchQuery, setSearchQuery] = useState('');
-  const [filteredFunds, setFilteredFunds] = useState<{name: string}[]>([]);
-  const [portfolios, setPortfolios] = useState<any[]>([]);
-  const [currentPortfolio, setCurrentPortfolio] = useState<any>(null);
+  const [currentPortfolio, setCurrentPortfolio] =
+    useState<UserPortfolio | null>(null);
+  const [portfolios, setPortfolios] = useState<UserPortfolio[]>([]);
+  const [hasChanges, setHasChanges] = useState(false);
+  const [isLoadingPortfolios, setIsLoadingPortfolios] = useState(false);
+  const [isCreatingPortfolio, setIsCreatingPortfolio] = useState(false);
+  const [loadingPortfolioId, setLoadingPortfolioId] = useState<string | null>(
+    null,
+  );
   const [isEditingName, setIsEditingName] = useState(false);
   const [editedName, setEditedName] = useState('');
-  const [hasChanges, setHasChanges] = useState(false);
-  const [portfolioFundsById, setPortfolioFundsById] = useState<Record<string, string[]>>({});
-  const [loading, setLoading] = useState(true);
+  const [isSavingName, setIsSavingName] = useState(false);
+  const [isSavingPortfolio, setIsSavingPortfolio] = useState(false);
+  const [isSavingAsNew, setIsSavingAsNew] = useState(false);
 
+  // Fetch portfolios on component mount
   useEffect(() => {
-    const loadData = async () => {
+    const fetchPortfolios = async () => {
       try {
-        const fundList = await listFundNames();
-        const fundNames = fundList.map(f => ({ name: f.name }));
-        
-        setFundNames(fundNames);
-        setFilteredFunds(fundNames);
-        
-        // Load user portfolios from Supabase and build local mapping of portfolio -> funds
-        try {
-          const userPortfolios = await getUserPortfolios();
-          setPortfolios(userPortfolios);
-
-          const map: Record<string, string[]> = {};
-          for (const p of userPortfolios || []) {
-            const nested = (p && (p.funds || p.items || p.portfolio_funds)) || [];
-            const names = (nested as any[])
-              .map((it: any) => it?.scheme || it?.fund_name || it?.name)
-              .filter(Boolean);
-            if (p?.id) map[p.id] = names as string[];
-          }
-          setPortfolioFundsById(map);
-        } catch (error) {
-          console.error('Failed to load portfolios:', error);
-        }
+        setIsLoadingPortfolios(true);
+        const userPortfolios = await getUserPortfolios();
+        setPortfolios(userPortfolios);
       } catch (error) {
-        console.error('Failed to load data:', error);
+        console.error('Failed to fetch portfolios:', error);
       } finally {
-        setLoading(false);
+        setIsLoadingPortfolios(false);
       }
     };
-    loadData();
-  }, [onFundsChange]);
 
-  useEffect(() => {
-    const filtered = fundNames.filter(fund =>
-      fund.name.toLowerCase().includes(searchQuery.toLowerCase())
-    );
-    setFilteredFunds(filtered);
-  }, [searchQuery, fundNames]);
+    fetchPortfolios();
+  }, []);
 
-  useEffect(() => {
-    if (currentPortfolio) {
-      // Check if funds have changed from saved portfolio
-      const originalFunds = currentPortfolio.funds || [];
-      const selectedFundsSorted = [...selectedFunds].sort();
-      const originalFundsSorted = [...originalFunds].sort();
-      const hasActualChanges = JSON.stringify(originalFundsSorted) !== JSON.stringify(selectedFundsSorted);
-      setHasChanges(hasActualChanges);
-    } else {
-      setHasChanges(selectedFunds.length > 0);
-    }
-  }, [selectedFunds, currentPortfolio]);
+  const filteredFundNames = useMemo(
+    () =>
+      fundNames?.filter(value =>
+        value.displayName.toLowerCase().includes(searchQuery.toLowerCase()),
+      ) ?? [],
+    [searchQuery],
+  );
 
-  const handleFundToggle = (fundName: string) => {
-    if (selectedFunds.includes(fundName)) {
-      onFundsChange(selectedFunds.filter(name => name !== fundName));
+  const handleFundToggle = (fundName: {
+    name: string;
+    displayName: string;
+  }) => {
+    let newSelectedFunds;
+    if (selectedFunds.some(selected => selected.name === fundName.name)) {
+      newSelectedFunds = selectedFunds.filter(
+        ({ name }) => name !== fundName.name,
+      );
     } else if (selectedFunds.length < 20) {
-      onFundsChange([...selectedFunds, fundName]);
+      newSelectedFunds = [...selectedFunds, fundName];
+    } else {
+      return; // Don't make changes if at limit
+    }
+
+    setSelectedFunds(newSelectedFunds);
+
+    // Check if changes were made compared to current portfolio
+    if (currentPortfolio) {
+      const currentFundNames =
+        currentPortfolio.funds?.map(f => f.fundName).sort() || [];
+      const newFundNames = newSelectedFunds.map(f => f.name).sort();
+      const hasChangedFromPortfolio =
+        currentFundNames.length !== newFundNames.length ||
+        !currentFundNames.every((name, index) => name === newFundNames[index]);
+      setHasChanges(hasChangedFromPortfolio);
     }
   };
-
   const handleRemoveFund = (fundName: string) => {
-    onFundsChange(selectedFunds.filter(name => name !== fundName));
+    const newSelectedFunds = selectedFunds.filter(
+      ({ name }) => name !== fundName,
+    );
+    setSelectedFunds(newSelectedFunds);
+
+    // Check if changes were made compared to current portfolio
+    if (currentPortfolio) {
+      const currentFundNames =
+        currentPortfolio.funds?.map(f => f.fundName).sort() || [];
+      const newFundNames = newSelectedFunds.map(f => f.name).sort();
+      const hasChangedFromPortfolio =
+        currentFundNames.length !== newFundNames.length ||
+        !currentFundNames.every((name, index) => name === newFundNames[index]);
+      setHasChanges(hasChangedFromPortfolio);
+    }
   };
 
   const handleCreatePortfolio = async () => {
     try {
-      const portfolioName = `Portfolio ${portfolios.length + 1}`;
-      await createPortfolioWithSchemes(portfolioName, selectedFunds);
+      setIsCreatingPortfolio(true);
+      const portfolioName = `New Portfolio ${new Date().toLocaleDateString(
+        'en-US',
+        {
+          year: 'numeric',
+          month: 'long',
+        },
+      )}`;
+      await createPortfolioWithSchemes(
+        portfolioName,
+        selectedFunds.map(f => f.name),
+      );
 
       // Refresh portfolios and mapping
+      setIsLoadingPortfolios(true);
       const userPortfolios = await getUserPortfolios();
       setPortfolios(userPortfolios);
-      const map: Record<string, string[]> = {};
-      for (const p of userPortfolios || []) {
-        const nested = (p && (p.funds || p.items || p.portfolio_funds)) || [];
-        const names = (nested as any[])
-          .map((it: any) => it?.scheme || it?.fund_name || it?.name)
-          .filter(Boolean);
-        if (p?.id) map[p.id] = names as string[];
-      }
-      setPortfolioFundsById(map);
 
       // Set current portfolio to the last/most recent item
       if (userPortfolios && userPortfolios.length > 0) {
@@ -121,109 +135,171 @@ const FundSelectionWidget = ({ selectedFunds, onFundsChange }: FundSelectionWidg
       setHasChanges(false);
     } catch (error) {
       console.error('Failed to create portfolio:', error);
+    } finally {
+      setIsCreatingPortfolio(false);
+      setIsLoadingPortfolios(false);
     }
   };
 
-  const handleSavePortfolio = async () => {
-    if (!currentPortfolio) return;
-    
+  const handlePortfolioClick = async (portfolio: UserPortfolio) => {
     try {
-      await replacePortfolioFundsByScheme(currentPortfolio.id, selectedFunds);
+      setLoadingPortfolioId(portfolio.id);
 
-      // Refresh portfolios and mapping
-      const userPortfolios = await getUserPortfolios();
-      setPortfolios(userPortfolios);
-      const map: Record<string, string[]> = {};
-      for (const p of userPortfolios || []) {
-        const nested = (p && (p.funds || p.items || p.portfolio_funds)) || [];
-        const names = (nested as any[])
-          .map((it: any) => it?.scheme || it?.fund_name || it?.name)
-          .filter(Boolean);
-        if (p?.id) map[p.id] = names as string[];
+      // If clicking the same portfolio, toggle it off (deselect)
+      if (currentPortfolio?.id === portfolio.id) {
+        setSelectedFunds([]);
+        setCurrentPortfolio(null);
+        setHasChanges(false);
+        return;
       }
-      setPortfolioFundsById(map);
-      
-      setHasChanges(false);
-    } catch (error) {
-      console.error('Failed to save portfolio:', error);
-    }
-  };
 
-  const handleSaveAsNew = async () => {
-    try {
-      const portfolioName = `Portfolio ${portfolios.length + 1}`;
-      await createPortfolioWithSchemes(portfolioName, selectedFunds);
-
-      const userPortfolios = await getUserPortfolios();
-      setPortfolios(userPortfolios);
-      const map: Record<string, string[]> = {};
-      for (const p of userPortfolios || []) {
-        const nested = (p && (p.funds || p.items || p.portfolio_funds)) || [];
-        const names = (nested as any[])
-          .map((it: any) => it?.scheme || it?.fund_name || it?.name)
-          .filter(Boolean);
-        if (p?.id) map[p.id] = names as string[];
-      }
-      setPortfolioFundsById(map);
-
-      if (userPortfolios && userPortfolios.length > 0) {
-        setCurrentPortfolio(userPortfolios[0]);
-      }
-      setHasChanges(false);
-    } catch (error) {
-      console.error('Failed to create new portfolio:', error);
-    }
-  };
-
-  const handlePortfolioClick = async (portfolio: any) => {
-    try {
-      const fundNames = portfolioFundsById[portfolio.id] || [];
-      onFundsChange(fundNames);
+      // Load the new portfolio
+      const fundNames =
+        portfolio.funds?.map(f => ({
+          name: f.fundName,
+          displayName: formatFundName(f.fundName),
+        })) || [];
+      setSelectedFunds(fundNames);
       setCurrentPortfolio(portfolio);
       setHasChanges(false);
     } catch (error) {
-      console.error('Failed to load portfolio from local mapping:', error);
+      console.error('Failed to load portfolio:', error);
+    } finally {
+      setLoadingPortfolioId(null);
     }
   };
 
   const handleSaveName = async () => {
     if (!currentPortfolio || !editedName.trim()) return;
-    
+
     try {
+      setIsSavingName(true);
       await renamePortfolio(currentPortfolio.id, editedName);
-      
-      // Refresh portfolios to reflect rename
-      const userPortfolios = await getUserPortfolios();
-      setPortfolios(userPortfolios);
-      const updated = userPortfolios.find((p: any) => p.id === currentPortfolio.id) || currentPortfolio;
-      setCurrentPortfolio(updated);
+
+      // Update local state
+      setCurrentPortfolio({ ...currentPortfolio, name: editedName });
+
+      // Update the portfolio in the portfolios list
+      setPortfolios(prev =>
+        prev.map(p =>
+          p.id === currentPortfolio.id ? { ...p, name: editedName } : p,
+        ),
+      );
+
       setIsEditingName(false);
     } catch (error) {
       console.error('Failed to update portfolio name:', error);
+    } finally {
+      setIsSavingName(false);
     }
   };
 
-  if (loading) {
-    return <div className="border border-border rounded p-4 mb-6">Loading funds...</div>;
-  }
+  const handleSavePortfolio = async () => {
+    if (!currentPortfolio) return;
+
+    try {
+      setIsSavingPortfolio(true);
+      await updatePortfolioFunds(
+        currentPortfolio.id,
+        selectedFunds.map(f => f.name),
+      );
+
+      // Update the current portfolio's funds in the local state
+      const updatedPortfolio = {
+        ...currentPortfolio,
+        funds: selectedFunds.map(f => ({
+          portfolioId: currentPortfolio.id,
+          fundName: f.name,
+          weight: 1 / selectedFunds.length,
+        })),
+      };
+      setCurrentPortfolio(updatedPortfolio);
+
+      // Update the portfolio in the portfolios list
+      setPortfolios(prev =>
+        prev.map(p => (p.id === currentPortfolio.id ? updatedPortfolio : p)),
+      );
+
+      setHasChanges(false);
+    } catch (error) {
+      console.error('Failed to save portfolio:', error);
+    } finally {
+      setIsSavingPortfolio(false);
+    }
+  };
+
+  const handleSaveAsNew = async () => {
+    try {
+      setIsSavingAsNew(true);
+      const portfolioName = `New Portfolio ${new Date().toLocaleDateString(
+        'en-US',
+        {
+          year: 'numeric',
+          month: 'long',
+        },
+      )}`;
+      const newPortfolio = await createPortfolioWithSchemes(
+        portfolioName,
+        selectedFunds.map(f => f.name),
+      );
+
+      // Refresh portfolios
+      const userPortfolios = await getUserPortfolios();
+      setPortfolios(userPortfolios);
+
+      // Set the new portfolio as current
+      if (newPortfolio) {
+        const portfolioWithFunds = {
+          ...newPortfolio,
+          funds: selectedFunds.map(f => ({
+            portfolioId: newPortfolio.id,
+            fundName: f.name,
+            weight: 1 / selectedFunds.length,
+          })),
+        };
+        setCurrentPortfolio(portfolioWithFunds);
+      }
+
+      setHasChanges(false);
+    } catch (error) {
+      console.error('Failed to create new portfolio:', error);
+    } finally {
+      setIsSavingAsNew(false);
+    }
+  };
 
   return (
     <div className="border border-border rounded p-4 mb-6">
-      {portfolios.length > 0 && (
+      {(portfolios.length > 0 || isLoadingPortfolios) && (
         <div className="mb-4">
           <div className="text-sm text-foreground mb-2">Portfolios:</div>
           <div className="flex flex-wrap gap-2">
-            {portfolios.map((portfolio) => (
-              <Button
-                key={portfolio.id}
-                variant={currentPortfolio?.id === portfolio.id ? "default" : "outline"}
-                size="sm"
-                onClick={() => handlePortfolioClick(portfolio)}
-                className="text-xs"
-              >
-                {portfolio.name}
-              </Button>
-            ))}
+            {isLoadingPortfolios ? (
+              <div className="flex items-center gap-2 text-sm text-foreground/70">
+                <Loader2 className="h-3 w-3 animate-spin" />
+                Loading portfolios...
+              </div>
+            ) : (
+              portfolios.map((portfolio: any) => (
+                <Button
+                  key={portfolio.id}
+                  variant={
+                    currentPortfolio?.id === portfolio.id
+                      ? 'default'
+                      : 'outline'
+                  }
+                  size="sm"
+                  onClick={() => handlePortfolioClick(portfolio)}
+                  className="text-xs"
+                  disabled={loadingPortfolioId === portfolio.id}
+                >
+                  {loadingPortfolioId === portfolio.id ? (
+                    <Loader2 className="h-3 w-3 animate-spin mr-1" />
+                  ) : null}
+                  {portfolio.name}
+                </Button>
+              ))
+            )}
           </div>
         </div>
       )}
@@ -235,16 +311,27 @@ const FundSelectionWidget = ({ selectedFunds, onFundsChange }: FundSelectionWidg
               <div className="flex items-center gap-2">
                 <Input
                   value={editedName}
-                  onChange={(e) => setEditedName(e.target.value)}
+                  onChange={e => setEditedName(e.target.value)}
                   className="h-8 text-sm"
-                  onKeyDown={(e) => e.key === 'Enter' && handleSaveName()}
+                  onKeyDown={e => e.key === 'Enter' && handleSaveName()}
                 />
-                <Button size="sm" onClick={handleSaveName}>Save</Button>
+                <Button
+                  size="sm"
+                  onClick={handleSaveName}
+                  disabled={!editedName.trim() || isSavingName}
+                >
+                  {isSavingName && (
+                    <Loader2 className="h-3 w-3 animate-spin mr-1" />
+                  )}
+                  {isSavingName ? 'Saving...' : 'Save'}
+                </Button>
               </div>
             ) : (
               <div className="flex items-center gap-2">
-                <h3 className="font-medium text-foreground">{currentPortfolio.name}</h3>
-                <Pencil 
+                <h3 className="font-medium text-foreground">
+                  {currentPortfolio.name}
+                </h3>
+                <Pencil
                   className="h-4 w-4 cursor-pointer text-foreground/70 hover:text-foreground"
                   onClick={() => {
                     setIsEditingName(true);
@@ -262,7 +349,7 @@ const FundSelectionWidget = ({ selectedFunds, onFundsChange }: FundSelectionWidg
           <Input
             placeholder="Search mutual funds..."
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={e => setSearchQuery(e.target.value)}
             className="border-border"
           />
         </div>
@@ -275,42 +362,60 @@ const FundSelectionWidget = ({ selectedFunds, onFundsChange }: FundSelectionWidg
               </span>
               <div className="flex items-center gap-2">
                 {hasChanges && currentPortfolio && (
-                  <div className="flex items-center">
+                  <div className="flex items-center gap-1">
                     <Button
                       onClick={handleSavePortfolio}
                       size="sm"
                       className="bg-brand text-brand-foreground hover:bg-brand/90"
+                      disabled={isSavingPortfolio || isSavingAsNew}
                     >
-                      Save
+                      {isSavingPortfolio && (
+                        <Loader2 className="h-3 w-3 animate-spin mr-1" />
+                      )}
+                      {isSavingPortfolio ? 'Saving...' : 'Save'}
                     </Button>
                     <Button
-                      variant="ghost"
+                      variant="outline"
                       size="sm"
                       onClick={handleSaveAsNew}
+                      disabled={isSavingAsNew || selectedFunds.length === 0}
+                      title="Save as new portfolio"
                     >
-                      <ChevronDown className="h-4 w-4" />
+                      {isSavingAsNew ? (
+                        <>
+                          <Loader2 className="h-3 w-3 animate-spin mr-1" />
+                          Saving...
+                        </>
+                      ) : (
+                        'Save as New'
+                      )}
                     </Button>
                   </div>
                 )}
+
                 {!currentPortfolio && (
                   <Button
                     onClick={handleCreatePortfolio}
                     size="sm"
                     className="bg-brand text-brand-foreground hover:bg-brand/90"
+                    disabled={isCreatingPortfolio}
                   >
-                    Create Portfolio
+                    {isCreatingPortfolio && (
+                      <Loader2 className="h-3 w-3 animate-spin mr-1" />
+                    )}
+                    {isCreatingPortfolio ? 'Creating...' : 'Create Portfolio'}
                   </Button>
                 )}
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
-              {selectedFunds.map((name, index) => (
+              {selectedFunds.map(({ name, displayName }) => (
                 <Badge
                   key={name}
                   variant="secondary"
                   className="flex items-center gap-1 border-border"
                 >
-                  {name}
+                  {displayName}
                   <X
                     className="h-3 w-3 cursor-pointer"
                     onClick={() => handleRemoveFund(name)}
@@ -322,22 +427,26 @@ const FundSelectionWidget = ({ selectedFunds, onFundsChange }: FundSelectionWidg
         )}
 
         <div className="max-h-64 overflow-y-auto border border-border rounded">
-          {filteredFunds.length === 0 ? (
-            <div className="p-4 text-center text-foreground">No funds found</div>
+          {filteredFundNames.length === 0 ? (
+            <div className="p-4 text-center text-foreground">
+              No funds found
+            </div>
           ) : (
             <div className="divide-y divide-border">
-              {filteredFunds.map((fund) => (
+              {filteredFundNames.map(fund => (
                 <div
                   key={fund.name}
                   className="p-3 flex items-center justify-between hover:bg-hover cursor-pointer"
-                  onClick={() => handleFundToggle(fund.name)}
+                  onClick={() => handleFundToggle(fund)}
                 >
                   <div>
-                    <div className="font-medium text-foreground">{fund.name}</div>
+                    <div className="font-medium text-foreground">
+                      {fund.displayName}
+                    </div>
                   </div>
-                  {selectedFunds.includes(fund.name) && (
-                    <Check className="h-4 w-4 text-brand" />
-                  )}
+                  {selectedFunds.some(
+                    selectedFund => selectedFund.name === fund.name,
+                  ) && <Check className="h-4 w-4 text-brand" />}
                 </div>
               ))}
             </div>

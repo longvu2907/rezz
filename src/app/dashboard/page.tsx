@@ -1,0 +1,52 @@
+import { getFundNames } from '@/actions/actions';
+import DateRangeFilter from '@/components/dashboard/DateRangeFilter';
+import Explainer from '@/components/dashboard/Explainer';
+import Faq from '@/components/dashboard/Faq';
+import FundCardsList from '@/components/dashboard/FundCardsList';
+import FundSelectionWidget from '@/components/dashboard/FundSelectionWidget';
+import { Button } from '@/components/ui/button';
+import { formatFundName } from '@/lib/utils';
+import { stackServerApp } from '@/stack/server';
+import Link from 'next/link';
+
+const Dashboard = async () => {
+  const fundNames = (await getFundNames()).map(fundName => ({
+    ...fundName,
+    displayName: formatFundName(fundName.name),
+  }));
+  const isLoggedIn = !!(await stackServerApp.getUser());
+
+  return (
+    <div className="min-h-screen bg-background">
+      <div className="max-w-6xl mx-auto p-6">
+        <div className="flex justify-between items-center mb-6">
+          <div>
+            <h1 className="text-3xl font-bold text-brand mb-2">Rezz</h1>
+            <p className="text-foreground/70">
+              Smart mutual fund performance analysis and automation
+            </p>
+          </div>
+          {isLoggedIn && (
+            <Link href="/handler/signout">
+              <Button className="ml-auto" size="sm">
+                Logout
+              </Button>
+            </Link>
+          )}
+        </div>
+
+        <FundSelectionWidget fundNames={fundNames} />
+
+        <DateRangeFilter />
+
+        <FundCardsList />
+
+        <Explainer />
+
+        <Faq />
+      </div>
+    </div>
+  );
+};
+
+export default Dashboard;

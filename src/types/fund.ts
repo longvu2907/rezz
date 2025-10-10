@@ -1,7 +1,7 @@
 export interface Fund {
-  id: string;
+  id?: string;
   name: string;
-  isin: string;
+  isin?: string;
 }
 
 export type SignalType = 'UNDERWEIGHT' | 'NEUTRAL' | 'OVERWEIGHT';
@@ -25,7 +25,7 @@ export interface SeriesDataPoint {
   smartPoints?: number[];
 }
 
-export type DateRange = '6M' | '1Y' | '3Y' | '5Y' | 'CUSTOM';
+export type DateRange = '3M' | '6M' | '1Y' | '3Y' | '5Y' | 'CUSTOM';
 
 export interface AutomationLead {
   amountRange: [number, number];

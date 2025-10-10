@@ -1,21 +1,22 @@
-import { DateRange } from '@/types/fund';
+'use client';
+
 import { Button } from '@/components/ui/button';
-import { useState } from 'react';
 import { Input } from '@/components/ui/input';
+import { useFundStore } from '@/store/fund.store';
+import { DateRange } from '@/types/fund';
+import { useState } from 'react';
 
-interface DateRangeFilterProps {
-  selectedRange: DateRange;
-  onRangeChange: (range: DateRange) => void;
-  customStartMonth?: string;
-  onCustomStartMonth?: (month: string) => void;
-  customDuration?: DateRange;
-  onCustomDuration?: (duration: DateRange) => void;
-}
+const DateRangeFilter = () => {
+  const {
+    selectedDateRange,
+    setSelectedDateRange,
+    customStartMonth,
+    setCustomStartMonth,
+  } = useFundStore();
+  const [isCustomDuration, setIsCustomDuration] = useState(false);
 
-const DateRangeFilter = ({ selectedRange, onRangeChange, customStartMonth, onCustomStartMonth, customDuration = '1Y', onCustomDuration }: DateRangeFilterProps) => {
-  const [showCustomInput, setShowCustomInput] = useState(false);
-  
   const ranges: { value: DateRange; label: string }[] = [
+    { value: '3M', label: '3M' },
     { value: '6M', label: '6M' },
     { value: '1Y', label: '1Y' },
     { value: '3Y', label: '3Y' },
@@ -24,25 +25,16 @@ const DateRangeFilter = ({ selectedRange, onRangeChange, customStartMonth, onCus
   ];
 
   const handleRangeClick = (range: DateRange) => {
-    if (selectedRange === 'CUSTOM' && range !== 'CUSTOM') {
-      // When in custom mode, clicking other buttons sets the duration
-      onCustomDuration?.(range);
+    if (range === 'CUSTOM') {
+      setIsCustomDuration(prev => !prev);
+      setCustomStartMonth(null);
     } else {
-      // Normal range selection
-      onRangeChange(range);
-      if (range === 'CUSTOM') {
-        setShowCustomInput(true);
-      } else {
-        setShowCustomInput(false);
-        if (onCustomStartMonth) {
-          onCustomStartMonth('');
-        }
-      }
+      setSelectedDateRange(range);
     }
   };
 
   const getDisplayLabel = (range: { value: DateRange; label: string }) => {
-    if (selectedRange === 'CUSTOM' && range.value !== 'CUSTOM') {
+    if (isCustomDuration) {
       return range.label;
     }
     if (range.value !== 'CUSTOM') {
@@ -54,48 +46,53 @@ const DateRangeFilter = ({ selectedRange, onRangeChange, customStartMonth, onCus
   return (
     <div className="space-y-4 mb-6">
       <div className="flex flex-wrap gap-2">
-        {ranges.map((range) => (
+        {ranges.map(range => (
           <Button
             key={range.value}
             variant={
-              selectedRange === range.value || 
-              (selectedRange === 'CUSTOM' && customDuration === range.value) 
-              ? "default" : "outline"
+              selectedDateRange === range.value ||
+              (isCustomDuration && range.value === 'CUSTOM')
+                ? 'default'
+                : 'outline'
             }
             size="sm"
             onClick={() => handleRangeClick(range.value)}
             className={
-              selectedRange === range.value || 
-              (selectedRange === 'CUSTOM' && customDuration === range.value)
-                ? "bg-brand text-brand-foreground hover:bg-brand/90"
-                : "border-border text-foreground hover:bg-hover"
+              selectedDateRange === range.value ||
+              (isCustomDuration && range.value === 'CUSTOM')
+                ? 'bg-brand text-brand-foreground hover:bg-brand/90'
+                : 'border-border text-foreground hover:bg-hover'
             }
           >
             {getDisplayLabel(range)}
           </Button>
         ))}
       </div>
-      
-      {selectedRange === 'CUSTOM' && (
+
+      {isCustomDuration && (
         <div className="flex items-center gap-4 text-sm">
           <div className="flex items-center gap-2">
             <span>Start Month:</span>
             <Input
               type="month"
               value={customStartMonth || ''}
-              onChange={(e) => onCustomStartMonth?.(e.target.value)}
+              onChange={e => setCustomStartMonth?.(e.target.value)}
               className="w-40"
               max="2025-09"
             />
           </div>
           {customStartMonth && (
             <div className="text-foreground/70">
-              End Month: {(() => {
+              End Month:{' '}
+              {(() => {
                 const [year, month] = customStartMonth.split('-').map(Number);
-                const startDate = new Date(year, month - 1, 1);
+                const startDate = new Date(year, month - 1, 2);
                 const endDate = new Date(startDate);
-                
-                switch (customDuration) {
+
+                switch (selectedDateRange) {
+                  case '3M':
+                    endDate.setMonth(endDate.getMonth() + 3);
+                    break;
                   case '6M':
                     endDate.setMonth(endDate.getMonth() + 6);
                     break;
@@ -109,8 +106,11 @@ const DateRangeFilter = ({ selectedRange, onRangeChange, customStartMonth, onCus
                     endDate.setFullYear(endDate.getFullYear() + 5);
                     break;
                 }
-                
-                return endDate.toISOString().substring(0, 7); // YYYY-MM format
+
+                return endDate.toLocaleDateString('en-US', {
+                  year: 'numeric',
+                  month: 'long',
+                });
               })()}
             </div>
           )}
