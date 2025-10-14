@@ -3,6 +3,7 @@
 import { db } from '@/db/drizzle';
 import {
   baseCashflow,
+  combinedPerSchemeProbabilities,
   fundNames,
   periodStats,
   portfolioFunds,
@@ -11,7 +12,7 @@ import {
   userPortfolios,
 } from '@/db/schema';
 import { stackServerApp } from '@/stack/server';
-import { and, asc, eq, gte, lte, or } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, lte, or } from 'drizzle-orm';
 
 const GLOBAL_STRATEGY_NAME = 'strategy0';
 
@@ -20,7 +21,7 @@ export const getFundNames = async () => {
   return data;
 };
 
-export async function getSignalAtDate(scheme: string, dateISO: string) {
+export async function getLatestPCheap(scheme: string) {
   const data = await db
     .select()
     .from(probabilities)
@@ -28,10 +29,10 @@ export async function getSignalAtDate(scheme: string, dateISO: string) {
       and(
         eq(probabilities.fundName, scheme),
         eq(probabilities.strategyName, GLOBAL_STRATEGY_NAME),
-        eq(probabilities.date, dateISO),
       ),
     )
-    .limit(1);
+    .limit(1)
+    .orderBy(desc(probabilities.date));
 
   return data?.[0] ?? null;
 }
@@ -71,8 +72,8 @@ export async function getBaseEvents(
     .where(
       and(
         eq(baseCashflow.fundName, scheme),
-        lte(baseCashflow.date, startISO),
-        gte(baseCashflow.date, endISO),
+        gte(baseCashflow.date, startISO),
+        lte(baseCashflow.date, endISO),
       ),
     )
     .orderBy(asc(baseCashflow.date));
@@ -82,9 +83,9 @@ export async function getBaseEvents(
 
 export async function getRuleEvents(
   scheme: string,
-  strategyName = GLOBAL_STRATEGY_NAME,
   startISO: string,
   endISO: string,
+  strategyName = GLOBAL_STRATEGY_NAME,
 ) {
   const data = await db
     .select()
@@ -241,4 +242,22 @@ export async function updatePortfolioFunds(
   }
 
   return portfolio;
+}
+
+export async function getCombinedPerSchemeProbabilities(
+  scheme: string,
+  duration: string,
+) {
+  const data = await db
+    .select()
+    .from(combinedPerSchemeProbabilities)
+    .where(
+      and(
+        eq(combinedPerSchemeProbabilities.fundName, scheme),
+        eq(combinedPerSchemeProbabilities.duration, duration),
+      ),
+    )
+    .limit(1);
+
+  return data?.[0] ?? null;
 }

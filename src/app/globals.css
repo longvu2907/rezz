@@ -87,18 +87,6 @@
   }
 }
 
-@layer base {
-  * {
-    border-color: hsl(var(--border));
-  }
-
-  body {
-    background-color: hsl(var(--background));
-    color: hsl(var(--foreground));
-    font-family: Arial, Helvetica, ui-sans-serif, sans-serif;
-  }
-}
-
 @theme {
   /* Content paths */
   --default-transition-duration: 150ms;
@@ -177,5 +165,18 @@
     to {
       height: 0;
     }
+  }
+}
+
+@layer base {
+  * {
+    border-color: hsl(var(--border));
+  }
+
+  body {
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+    font-family: 'ArticulatCF-Regular', sans-serif;
+    font-size: var(--text-base);
   }
 }

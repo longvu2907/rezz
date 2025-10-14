@@ -2,6 +2,7 @@
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { formatDate } from '@/lib/utils';
 import { useFundStore } from '@/store/fund.store';
 import { DateRange } from '@/types/fund';
 import { useState } from 'react';
@@ -107,10 +108,7 @@ const DateRangeFilter = () => {
                     break;
                 }
 
-                return endDate.toLocaleDateString('en-US', {
-                  year: 'numeric',
-                  month: 'long',
-                });
+                return formatDate(endDate);
               })()}
             </div>
           )}

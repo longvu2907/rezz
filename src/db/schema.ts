@@ -90,3 +90,15 @@ export const baseCashflow = pgTable('ui_base_cashflows', {
   cashflow: integer('cashflow').notNull(),
 });
 export type BaseCashflow = InferSelectModel<typeof baseCashflow>;
+
+export const combinedPerSchemeProbabilities = pgTable(
+  'combined_per_scheme_probabilities',
+  {
+    fundName: text('scheme').primaryKey(),
+    winRate: real('win_rate').notNull(),
+    duration: text('duration').notNull(),
+  },
+);
+export type CombinedPerSchemeProbability = InferSelectModel<
+  typeof combinedPerSchemeProbabilities
+>;

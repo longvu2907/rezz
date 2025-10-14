@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input';
 import { UserPortfolio } from '@/db/schema';
 import { useFundStore } from '@/store/fund.store';
 import { Check, X, Pencil, Loader2, ChevronDown } from 'lucide-react';
-import { formatFundName } from '@/lib/utils';
+import { formatDate, formatFundName } from '@/lib/utils';
 
 interface FundSelectionWidgetProps {
   fundNames: { name: string; displayName: string }[];
@@ -111,13 +111,7 @@ const FundSelectionWidget = ({ fundNames }: FundSelectionWidgetProps) => {
   const handleCreatePortfolio = async () => {
     try {
       setIsCreatingPortfolio(true);
-      const portfolioName = `New Portfolio ${new Date().toLocaleDateString(
-        'en-US',
-        {
-          year: 'numeric',
-          month: 'long',
-        },
-      )}`;
+      const portfolioName = `New Portfolio ${formatDate(new Date())}`;
       await createPortfolioWithSchemes(
         portfolioName,
         selectedFunds.map(f => f.name),
@@ -231,13 +225,7 @@ const FundSelectionWidget = ({ fundNames }: FundSelectionWidgetProps) => {
   const handleSaveAsNew = async () => {
     try {
       setIsSavingAsNew(true);
-      const portfolioName = `New Portfolio ${new Date().toLocaleDateString(
-        'en-US',
-        {
-          year: 'numeric',
-          month: 'long',
-        },
-      )}`;
+      const portfolioName = `New Portfolio ${formatDate(new Date())}`;
       const newPortfolio = await createPortfolioWithSchemes(
         portfolioName,
         selectedFunds.map(f => f.name),
@@ -440,7 +428,7 @@ const FundSelectionWidget = ({ fundNames }: FundSelectionWidgetProps) => {
                   onClick={() => handleFundToggle(fund)}
                 >
                   <div>
-                    <div className="font-medium text-foreground">
+                    <div className="font-medium text-foreground text-sm">
                       {fund.displayName}
                     </div>
                   </div>

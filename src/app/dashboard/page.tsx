@@ -19,7 +19,7 @@ const Dashboard = async () => {
   return (
     <div className="min-h-screen bg-background">
       <div className="max-w-6xl mx-auto p-6">
-        <div className="flex justify-between items-center mb-6">
+        <div className="flex justify-between items-center mb-4">
           <div>
             <h1 className="text-3xl font-bold text-brand mb-2">Rezz</h1>
             <p className="text-foreground/70">
@@ -34,6 +34,15 @@ const Dashboard = async () => {
             </Link>
           )}
         </div>
+        <p className="text-foreground/70 mb-6 text-sm">
+          Lorem ipsum dolor sit, amet consectetur adipisicing elit. Dolores ex
+          impedit quae, et quis vitae quia sit placeat debitis? Temporibus
+          quaerat ullam perferendis sapiente nulla quibusdam dolores veniam
+          dolorum molestias? Lorem ipsum dolor sit, amet consectetur adipisicing
+          elit. Quae sint laborum exercitationem quod itaque quam at placeat
+          architecto voluptatem natus repellat necessitatibus magni harum porro
+          commodi consequatur, amet vitae libero?
+        </p>
 
         <FundSelectionWidget fundNames={fundNames} />
 
