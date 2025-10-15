@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, useEffect } from 'react';
+import { useMemo, useState, useEffect, useRef } from 'react';
 import {
   createPortfolioWithSchemes,
   getUserPortfolios,
@@ -36,6 +36,7 @@ const FundSelectionWidget = ({ fundNames }: FundSelectionWidgetProps) => {
   const [isSavingName, setIsSavingName] = useState(false);
   const [isSavingPortfolio, setIsSavingPortfolio] = useState(false);
   const [isSavingAsNew, setIsSavingAsNew] = useState(false);
+  const [isFocused, setIsFocused] = useState(false);
 
   // Fetch portfolios on component mount
   useEffect(() => {
@@ -54,13 +55,21 @@ const FundSelectionWidget = ({ fundNames }: FundSelectionWidgetProps) => {
     fetchPortfolios();
   }, []);
 
-  const filteredFundNames = useMemo(
-    () =>
-      fundNames?.filter(value =>
-        value.displayName.toLowerCase().includes(searchQuery.toLowerCase()),
-      ) ?? [],
-    [searchQuery],
-  );
+  const filteredFundNames = useMemo(() => {
+    if (!searchQuery.trim()) return fundNames ?? [];
+
+    const query = searchQuery.toLowerCase().trim();
+    const terms = query.split(/\s+/); // Split into individual words
+
+    return (
+      fundNames?.filter(value => {
+        const displayName = value.displayName.toLowerCase();
+
+        // Check if all search terms exist in the display name
+        return terms.every(term => displayName.includes(term));
+      }) ?? []
+    );
+  }, [searchQuery, fundNames]);
 
   const handleFundToggle = (fundName: {
     name: string;
@@ -166,17 +175,19 @@ const FundSelectionWidget = ({ fundNames }: FundSelectionWidgetProps) => {
   const handleSaveName = async () => {
     if (!currentPortfolio || !editedName.trim()) return;
 
+    const uniqueName = getUniquePortfolioName(editedName);
+
     try {
       setIsSavingName(true);
-      await renamePortfolio(currentPortfolio.id, editedName);
+      await renamePortfolio(currentPortfolio.id, uniqueName);
 
       // Update local state
-      setCurrentPortfolio({ ...currentPortfolio, name: editedName });
+      setCurrentPortfolio({ ...currentPortfolio, name: uniqueName });
 
       // Update the portfolio in the portfolios list
       setPortfolios(prev =>
         prev.map(p =>
-          p.id === currentPortfolio.id ? { ...p, name: editedName } : p,
+          p.id === currentPortfolio.id ? { ...p, name: uniqueName } : p,
         ),
       );
 
@@ -256,12 +267,25 @@ const FundSelectionWidget = ({ fundNames }: FundSelectionWidgetProps) => {
     }
   };
 
+  const getUniquePortfolioName = (baseName: string): string => {
+    const existingNames = portfolios.map(p => p.name.toLowerCase());
+    let uniqueName = baseName;
+    let counter = 1;
+
+    while (existingNames.includes(uniqueName.toLowerCase())) {
+      uniqueName = `${baseName} (${counter})`;
+      counter++;
+    }
+
+    return uniqueName;
+  };
+
   return (
     <div className="border border-border rounded p-4 mb-6">
       {(portfolios.length > 0 || isLoadingPortfolios) && (
         <div className="mb-4">
           <div className="text-sm text-foreground mb-2">Portfolios:</div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-nowrap overflow-auto gap-2">
             {isLoadingPortfolios ? (
               <div className="flex items-center gap-2 text-sm text-foreground/70">
                 <Loader2 className="h-3 w-3 animate-spin" />
@@ -339,6 +363,8 @@ const FundSelectionWidget = ({ fundNames }: FundSelectionWidgetProps) => {
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
             className="border-border"
+            onFocus={() => setIsFocused(true)}
+            onBlur={() => setIsFocused(false)}
           />
         </div>
 
@@ -414,32 +440,37 @@ const FundSelectionWidget = ({ fundNames }: FundSelectionWidgetProps) => {
           </div>
         )}
 
-        <div className="max-h-64 overflow-y-auto border border-border rounded">
-          {filteredFundNames.length === 0 ? (
-            <div className="p-4 text-center text-foreground">
-              No funds found
-            </div>
-          ) : (
-            <div className="divide-y divide-border">
-              {filteredFundNames.map(fund => (
-                <div
-                  key={fund.name}
-                  className="p-3 flex items-center justify-between hover:bg-hover cursor-pointer"
-                  onClick={() => handleFundToggle(fund)}
-                >
-                  <div>
-                    <div className="font-medium text-foreground text-sm">
-                      {fund.displayName}
+        {isFocused && (
+          <div className="max-h-64 overflow-y-auto border border-border rounded">
+            {filteredFundNames.length === 0 ? (
+              <div className="p-4 text-center text-foreground">
+                No funds found
+              </div>
+            ) : (
+              <div className="divide-y divide-border">
+                {filteredFundNames.map(fund => (
+                  <div
+                    key={fund.name}
+                    className="p-3 flex items-center justify-between hover:bg-hover cursor-pointer"
+                    onMouseDown={e => {
+                      e.preventDefault(); // Prevent blur from firing
+                      handleFundToggle(fund);
+                    }}
+                  >
+                    <div>
+                      <div className="font-medium text-foreground text-sm">
+                        {fund.displayName}
+                      </div>
                     </div>
+                    {selectedFunds.some(
+                      selectedFund => selectedFund.name === fund.name,
+                    ) && <Check className="h-4 w-4 text-brand" />}
                   </div>
-                  {selectedFunds.some(
-                    selectedFund => selectedFund.name === fund.name,
-                  ) && <Check className="h-4 w-4 text-brand" />}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

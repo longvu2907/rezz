@@ -192,7 +192,10 @@ const FundCashflowTable: React.FC<FundCashflowTableProps> = ({
       }
     });
 
-    setData({ data: mergedData, isLoading: false });
+    setData({
+      data: mergedData.filter(d => d.sip !== 0 && d.smartSignal !== 0),
+      isLoading: false,
+    });
   };
 
   useEffect(() => {

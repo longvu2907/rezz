@@ -445,6 +445,18 @@ const FundCardsList = () => {
                 alt="Investment Profit Graph - Enlarged"
                 className="w-full max-h-[550px] object-contain"
               />
+              <p>
+                Lorem ipsum dolor sit amet, consectetur adipisicing elit.
+                Dignissimos quidem consequuntur voluptatibus quasi, ut molestiae
+                eligendi eos commodi provident saepe adipisci nulla, accusamus
+                optio natus, laborum consectetur ducimus dolores? Eaque?
+              </p>
+              <p>
+                Lorem ipsum dolor sit amet, consectetur adipisicing elit.
+                Dignissimos quidem consequuntur voluptatibus quasi, ut molestiae
+                eligendi eos commodi provident saepe adipisci nulla, accusamus
+                optio natus, laborum consectetur ducimus dolores? Eaque?
+              </p>
 
               <Dialog open={open} onOpenChange={setOpen}>
                 <DialogTrigger asChild>
