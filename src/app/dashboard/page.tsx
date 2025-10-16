@@ -1,4 +1,5 @@
 import { getFundNames } from '@/actions/actions';
+import AutomationCTA from '@/components/dashboard/AutomationCTA';
 import DateRangeFilter from '@/components/dashboard/DateRangeFilter';
 import Explainer from '@/components/dashboard/Explainer';
 import Faq from '@/components/dashboard/Faq';
@@ -47,6 +48,8 @@ const Dashboard = async () => {
         <FundSelectionWidget fundNames={fundNames} />
 
         <DateRangeFilter />
+
+        <AutomationCTA selectedFunds={fundNames.slice(0, 2)} />
 
         <FundCardsList />
 
