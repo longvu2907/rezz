@@ -1,6 +1,5 @@
 'use client';
 
-import { useMemo, useState, useEffect, useRef } from 'react';
 import {
   createPortfolioWithSchemes,
   getUserPortfolios,
@@ -11,9 +10,10 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { UserPortfolio } from '@/db/schema';
-import { useFundStore } from '@/store/fund.store';
-import { Check, X, Pencil, Loader2, ChevronDown } from 'lucide-react';
 import { formatDate, formatFundName } from '@/lib/utils';
+import { useFundStore } from '@/store/fund.store';
+import { Check, Loader2, Pencil, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 
 interface FundSelectionWidgetProps {
   fundNames: { name: string; displayName: string }[];

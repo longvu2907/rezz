@@ -2,35 +2,32 @@
 
 import {
   getCombinedPerSchemeProbabilities,
+  getGraphPeriodStats,
   getLatestPCheap,
-  getPeriodStats,
 } from '@/actions/actions';
 import { Badge } from '@/components/ui/badge';
-import { IMAGE_HEIGHT, IMAGE_WIDTH } from '@/constants';
-import { PeriodStat } from '@/db/schema';
+import { GraphPeriodStats } from '@/db/schema';
+import { formatDate } from '@/lib/utils';
 import { useFundStore } from '@/store/fund.store';
-import Image from 'next/image';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '../ui/button';
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from '../ui/dialog';
-import FundCashflowTable from './FundCashflowTable';
-import { cn, formatDate } from '@/lib/utils';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
+import FundCashflowTable from './FundCashflowTable';
+import InvestmentComparisonChart from './InvestmentComparisonChart';
 
 interface FundCardData {
   fundName: string;
   displayName: string;
   pCheap: number;
   pCheapDate: string;
-  stats: PeriodStat;
-  graphUrl: string;
+  stats: GraphPeriodStats;
   winRate: number;
 }
 
@@ -139,54 +136,42 @@ const FundCardsList = () => {
         const endMonth = (endDate.getMonth() + 1).toString().padStart(2, '0');
         const endDateISO = `${endYear}-${endMonth}-01`;
 
-        const newlyAddedFundCardNames = selectedFunds.filter(
-          fund =>
-            fundCards.findIndex(card => card.fundName === fund.name) === -1,
-        );
-        const cardData: FundCardData[] = [];
-        for (const fundName of newlyAddedFundCardNames) {
-          // Check if request was cancelled before each API call
-          if (signal.aborted) {
-            return;
-          }
+        if (signal.aborted) return;
 
-          const [stats, signal_data, combinedPerSchemeProbabilities] =
-            await Promise.all([
-              getPeriodStats(
-                fundName.name,
-                startDateISO,
-                endDateISO,
-                windowPeriod,
-              ),
-              getLatestPCheap(fundName.name),
-              getCombinedPerSchemeProbabilities(
-                fundName.name,
-                selectedDateRange.toLowerCase(),
-              ),
-            ]);
+        const promises = selectedFunds.map(fundName => {
+          if (signal.aborted) return Promise.resolve(null);
 
-          // Check again after async operations
-          if (signal.aborted) {
-            return;
-          }
+          return Promise.all([
+            getGraphPeriodStats(
+              fundName.name,
+              startDateISO,
+              endDateISO,
+              selectedDateRange.toLowerCase(),
+            ),
+            getLatestPCheap(fundName.name),
+            getCombinedPerSchemeProbabilities(
+              fundName.name,
+              selectedDateRange.toLowerCase(),
+            ),
+          ]).then(([stats, signal_data, combinedPerSchemeProbabilities]) => {
+            if (signal.aborted) return null;
 
-          const pCheap = signal_data?.pCheap ?? 0.5; // default neutral if missing
-          cardData.push({
-            fundName: fundName.name,
-            displayName: fundName.displayName,
-            pCheap,
-            stats,
-            pCheapDate: signal_data?.date ?? '',
-            graphUrl: `https://imagedelivery.net/-RmliwL5KX6F6FCHWtFa8A/${
-              fundName.name
-            }_${selectedDateRange?.toLowerCase()}_${stats?.startDate}_${
-              stats?.endDate
-            }/public`,
-            winRate: combinedPerSchemeProbabilities?.winRate ?? 0,
+            const pCheap = signal_data?.pCheap ?? 0.5;
+
+            return {
+              fundName: fundName.name,
+              displayName: fundName.displayName,
+              pCheap,
+              stats,
+              pCheapDate: signal_data?.date ?? '',
+              winRate: combinedPerSchemeProbabilities?.winRate ?? 0,
+            };
           });
-        }
+        });
 
-        setFundCards(cardData);
+        const results = await Promise.all(promises);
+        const cardData = results.filter(Boolean);
+        setFundCards(cardData as FundCardData[]);
       } catch (err: any) {
         if (!signal.aborted) {
           setError('Failed to load fund data');
@@ -317,134 +302,127 @@ const FundCardsList = () => {
                 </Badge>
               </div>
             </div>
+            {card.stats ? (
+              <>
+                <div className="mb-4 font-bold">
+                  {formatDate(card.stats.startDate)} -{' '}
+                  {formatDate(card.stats.endDate)} ({card.stats.duration})
+                </div>
 
-            <div className="mb-4 font-bold">
-              {formatDate(card.stats.startDate)} -{' '}
-              {formatDate(card.stats.endDate)} ({card.stats.periodWindow}{' '}
-              months)
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-              <div className="col-span-2 flex flex-col justify-between">
-                {card.graphUrl && (
-                  <div className="flex items-center justify-center col-span-1">
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Image
-                          src={card.graphUrl}
-                          width={IMAGE_WIDTH}
-                          height={IMAGE_HEIGHT}
-                          alt="Investment Profit Graph"
-                          className="w-full object-contain cursor-pointer hover:opacity-80 h-full"
-                        />
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        <p>Click to enlarge</p>
-                      </TooltipContent>
-                    </Tooltip>
-                  </div>
-                )}
-
-                <div className="flex justify-around mb-4">
-                  <div className="space-y-1">
-                    <div className="text-sm text-foreground/70 mb-2">
-                      SIP Strategy
-                    </div>
-                    <div className="text-sm">
-                      <span className="font-medium">XIRR:</span>{' '}
-                      {card.stats?.baseXIRR
-                        ? (card.stats?.baseXIRR * 100)?.toFixed(2)
-                        : 'N/A'}
+                <div className="space-y-2 mb-4">
+                  <p className="text-sm">
+                    Rate of return (XIRR) is{' '}
+                    <span
+                      className={`font-bold ${
+                        (card.stats?.smartXIRR ?? 0) -
+                          (card.stats?.baseXIRR ?? 0) >
+                        0
+                          ? 'text-green-600'
+                          : 'text-red-600'
+                      }`}
+                    >
+                      {(
+                        ((card.stats?.smartXIRR ?? 0) -
+                          (card.stats?.baseXIRR ?? 0)) *
+                        100
+                      ).toFixed(2)}
                       %
+                    </span>{' '}
+                    higher
+                  </p>
+                  <p className="text-sm">
+                    Avg NAV bought is{' '}
+                    <span className="font-bold">
+                      {card.stats.smartAvgNAV?.toFixed(2)}
+                    </span>{' '}
+                    compared to{' '}
+                    <span className="font-bold">
+                      {card.stats.baseAvgNAV?.toFixed(2)}
+                    </span>
+                  </p>
+                  <p className="text-sm">
+                    This fund returns higher{' '}
+                    <span className="font-bold">
+                      {(card.winRate * 100)?.toFixed(2)}%
+                    </span>{' '}
+                    of the time than SIP for any {card.stats.duration}
+                    period on average
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                  <div className="flex justify-around mb-4">
+                    <div className="space-y-1">
+                      <div className="text-sm text-foreground/70 mb-2">
+                        SIP Strategy
+                      </div>
+                      <div className="text-sm">
+                        <span className="font-medium">XIRR:</span>{' '}
+                        {card.stats?.baseXIRR
+                          ? (card.stats?.baseXIRR * 100)?.toFixed(2)
+                          : 'N/A'}
+                        %
+                      </div>
+                      <div className="text-sm">
+                        <span className="font-medium">Capital:</span> ₹
+                        {card.stats?.baseCapital
+                          ? card.stats.baseCapital.toFixed(2) + 'K'
+                          : 'N/A'}
+                      </div>
+                      <div className="text-sm">
+                        <span className="font-medium">Avg NAV:</span> ₹
+                        {card.stats?.baseAvgNAV?.toFixed(2) || 'N/A'}
+                      </div>
                     </div>
-                    <div className="text-sm">
-                      <span className="font-medium">Capital:</span> ₹
-                      {card.stats?.baseCapital
-                        ? card.stats.baseCapital.toFixed(2) + 'K'
-                        : 'N/A'}
-                    </div>
-                    <div className="text-sm">
-                      <span className="font-medium">Avg NAV:</span> ₹
-                      {card.stats?.avgBaseNav?.toFixed(2) || 'N/A'}
+
+                    <div className="space-y-1">
+                      <div className="text-sm text-foreground/70 mb-2">
+                        Smart Strategy
+                      </div>
+                      <div className="text-sm">
+                        <span className="font-medium">XIRR:</span>{' '}
+                        {card.stats?.smartXIRR
+                          ? (card.stats?.smartXIRR * 100)?.toFixed(2)
+                          : 'N/A'}
+                        %
+                      </div>
+                      <div className="text-sm">
+                        <span className="font-medium">Capital:</span> ₹
+                        {card.stats?.smartCapital
+                          ? card.stats.smartCapital.toFixed(2) + 'K'
+                          : 'N/A'}
+                      </div>
+                      <div className="text-sm">
+                        <span className="font-medium">Avg NAV:</span> ₹
+                        {card.stats?.smartAvgNAV?.toFixed(2) || 'N/A'}
+                      </div>
                     </div>
                   </div>
-
-                  <div className="space-y-1">
-                    <div className="text-sm text-foreground/70 mb-2">
-                      Smart Strategy
-                    </div>
-                    <div className="text-sm">
-                      <span className="font-medium">XIRR:</span>{' '}
-                      {card.stats?.smartXIRR
-                        ? (card.stats?.smartXIRR * 100)?.toFixed(2)
-                        : 'N/A'}
-                      %
-                    </div>
-                    <div className="text-sm">
-                      <span className="font-medium">Capital:</span> ₹
-                      {card.stats?.smartCapital
-                        ? card.stats.smartCapital.toFixed(2) + 'K'
-                        : 'N/A'}
-                    </div>
-                    <div className="text-sm">
-                      <span className="font-medium">Avg NAV:</span> ₹
-                      {card.stats?.avgSmartNav?.toFixed(2) || 'N/A'}
+                  <div className="col-span-2 flex flex-col justify-between">
+                    <div className="flex items-center justify-center col-span-1">
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <InvestmentComparisonChart
+                            width={'100%'}
+                            height={300}
+                            data={card.stats}
+                          />
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          <p>Click to enlarge</p>
+                        </TooltipContent>
+                      </Tooltip>
                     </div>
                   </div>
                 </div>
-              </div>
-              <div className="space-y-2">
-                <p className="text-sm">
-                  Rate of return (XIRR) is{' '}
-                  <span
-                    className={`font-bold ${
-                      (card.stats?.smartXIRR ?? 0) -
-                        (card.stats?.baseXIRR ?? 0) >
-                      0
-                        ? 'text-green-600'
-                        : 'text-red-600'
-                    }`}
-                  >
-                    {(
-                      ((card.stats?.smartXIRR ?? 0) -
-                        (card.stats?.baseXIRR ?? 0)) *
-                      100
-                    ).toFixed(2)}
-                    %
-                  </span>{' '}
-                  higher
-                </p>
-                <p className="text-sm">
-                  Avg NAV bought is{' '}
-                  <span className="font-bold">
-                    {card.stats.avgSmartNav?.toFixed(2)}
-                  </span>{' '}
-                  compared to{' '}
-                  <span className="font-bold">
-                    {card.stats.avgBaseNav?.toFixed(2)}
-                  </span>
-                </p>
-                <p className="text-sm">
-                  This fund returns higher{' '}
-                  <span className="font-bold">
-                    {(card.winRate * 100)?.toFixed(2)}%
-                  </span>{' '}
-                  of the time than SIP for any {card.stats.periodWindow}-month
-                  period on average
-                </p>
-              </div>
-            </div>
+              </>
+            ) : (
+              <div>N/A</div>
+            )}
           </div>
 
           {focusedFundCard?.fundName === card.fundName && (
             <div className="mt-4 border border-border rounded p-4 flex flex-col gap-4 items-center">
-              <Image
-                src={card.graphUrl}
-                width={IMAGE_WIDTH}
-                height={IMAGE_HEIGHT}
-                alt="Investment Profit Graph - Enlarged"
-                className="w-full max-h-[550px] object-contain"
-              />
+              <InvestmentComparisonChart data={card.stats} />
               <p>
                 Lorem ipsum dolor sit amet, consectetur adipisicing elit.
                 Dignissimos quidem consequuntur voluptatibus quasi, ut molestiae

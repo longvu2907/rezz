@@ -102,3 +102,24 @@ export const combinedPerSchemeProbabilities = pgTable(
 export type CombinedPerSchemeProbability = InferSelectModel<
   typeof combinedPerSchemeProbabilities
 >;
+
+export const graphPeriodStats = pgTable('period_stats', {
+  fundName: text('scheme').primaryKey(),
+  duration: text('duration'),
+  startDate: date('start_date').notNull(),
+  endDate: date('end_date').notNull(),
+  baseXIRR: real('base_xirr'),
+  smartXIRR: real('rule_xirr'),
+  excessXIRR: real('excess_xirr'),
+  baseCapital: real('base_capital'),
+  smartCapital: real('rule_capital'),
+  baseRedemption: real('base_redemption_value'),
+  smartRedemption: real('rule_redemption_value'),
+  excessRedemption: real('excess_redemption_value'),
+  excessXIRREfficiency: real('excess_xirr_efficiency'),
+  baseAvgNAV: real('base_avg_nav'),
+  smartAvgNAV: real('rule_avg_nav'),
+  excessNAV: real('excess_nav'),
+  reason: text('reason'),
+});
+export type GraphPeriodStats = InferSelectModel<typeof graphPeriodStats>;

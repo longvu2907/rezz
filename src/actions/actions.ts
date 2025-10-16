@@ -5,6 +5,7 @@ import {
   baseCashflow,
   combinedPerSchemeProbabilities,
   fundNames,
+  graphPeriodStats,
   periodStats,
   portfolioFunds,
   probabilities,
@@ -53,6 +54,29 @@ export async function getPeriodStats(
         lte(periodStats.startDate, startISO),
         gte(periodStats.endDate, endISO),
         eq(periodStats.periodWindow, periodWindow),
+      ),
+    )
+    .limit(1)
+    .$withCache();
+
+  return data?.[0] ?? null;
+}
+
+export async function getGraphPeriodStats(
+  scheme: string,
+  startISO: string,
+  endISO: string,
+  duration: string,
+) {
+  const data = await db
+    .select()
+    .from(graphPeriodStats)
+    .where(
+      and(
+        eq(graphPeriodStats.fundName, scheme),
+        lte(graphPeriodStats.startDate, startISO),
+        gte(graphPeriodStats.endDate, endISO),
+        eq(graphPeriodStats.duration, duration),
       ),
     )
     .limit(1)
