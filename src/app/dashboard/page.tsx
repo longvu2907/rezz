@@ -49,7 +49,7 @@ const Dashboard = async () => {
 
         <DateRangeFilter />
 
-        <AutomationCTA selectedFunds={fundNames.slice(0, 2)} />
+        <AutomationCTA />
 
         <FundCardsList />
 
