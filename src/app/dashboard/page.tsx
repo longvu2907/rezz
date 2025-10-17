@@ -49,8 +49,6 @@ const Dashboard = async () => {
 
         <DateRangeFilter />
 
-        <AutomationCTA />
-
         <FundCardsList />
 
         <Explainer />

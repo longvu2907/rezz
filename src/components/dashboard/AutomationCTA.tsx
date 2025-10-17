@@ -26,7 +26,6 @@ const AutomationCTA: React.FC = () => {
     <div className="mb-6">
       <Button
         size="lg"
-        className="w-full"
         onClick={() => setOpenStep('amount')}
         disabled={selectedFunds.length === 0}
       >

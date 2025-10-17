@@ -21,6 +21,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 import FundCashflowTable from './FundCashflowTable';
 import InvestmentComparisonChart from './InvestmentComparisonChart';
+import { useIsMobile } from '@/hooks/use-mobile';
 
 interface FundCardData {
   fundName: string;
@@ -38,9 +39,10 @@ const FundCardsList = () => {
   const [focusedFundCard, setFocusedFundCard] = useState<FundCardData | null>(
     null,
   );
-  const [open, setOpen] = useState(false);
+  const [openDialogFund, setOpenDialogFund] = useState<string | null>(null);
 
   const { selectedFunds, selectedDateRange, customStartMonth } = useFundStore();
+  const isMobile = useIsMobile();
 
   const abortControllerRef = useRef<AbortController | null>(null);
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -414,13 +416,37 @@ const FundCardsList = () => {
                     </div>
                   </div>
                 </div>
+
+                {!isMobile && (
+                  <div className="flex justify-center">
+                    <Dialog
+                      open={openDialogFund === card.fundName}
+                      onOpenChange={isOpen =>
+                        setOpenDialogFund(isOpen ? card.fundName : null)
+                      }
+                    >
+                      <DialogTrigger asChild>
+                        <Button>View Investment</Button>
+                      </DialogTrigger>
+                      <DialogContent className="max-w-[700px]">
+                        <DialogHeader>
+                          <DialogTitle>Investment Details</DialogTitle>
+                        </DialogHeader>
+                        <FundCashflowTable
+                          fundName={card.fundName}
+                          fundDisplayName={card.displayName}
+                        />
+                      </DialogContent>
+                    </Dialog>
+                  </div>
+                )}
               </>
             ) : (
               <div>N/A</div>
             )}
           </div>
 
-          {focusedFundCard?.fundName === card.fundName && (
+          {focusedFundCard?.fundName === card.fundName && isMobile && (
             <div className="mt-4 border border-border rounded p-4 flex flex-col gap-4 items-center">
               <InvestmentComparisonChart data={card.stats} />
               <p>
@@ -436,7 +462,12 @@ const FundCardsList = () => {
                 optio natus, laborum consectetur ducimus dolores? Eaque?
               </p>
 
-              <Dialog open={open} onOpenChange={setOpen}>
+              <Dialog
+                open={openDialogFund === card.fundName}
+                onOpenChange={isOpen =>
+                  setOpenDialogFund(isOpen ? card.fundName : null)
+                }
+              >
                 <DialogTrigger asChild>
                   <Button>View Investment</Button>
                 </DialogTrigger>
@@ -445,8 +476,8 @@ const FundCardsList = () => {
                     <DialogTitle>Investment Details</DialogTitle>
                   </DialogHeader>
                   <FundCashflowTable
-                    fundName={focusedFundCard.fundName}
-                    fundDisplayName={focusedFundCard.displayName}
+                    fundName={card.fundName}
+                    fundDisplayName={card.displayName}
                   />
                 </DialogContent>
               </Dialog>

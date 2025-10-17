@@ -316,6 +316,8 @@ const FundSelectionWidget = ({ fundNames }: FundSelectionWidgetProps) => {
         </div>
       )}
 
+      {/* <AutomationCTA /> */}
+
       {currentPortfolio && (
         <div className="mb-4">
           <div className="flex items-center gap-2 mb-2">
