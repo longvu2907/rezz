@@ -17,7 +17,7 @@ import {
 interface Props {
   width?: number | string;
   height?: number | string;
-  data: GraphPeriodStats;
+  data: GraphPeriodStats & { title?: string };
 }
 
 const InvestmentComparisonChart = ({ width, height, data }: Props) => {
@@ -118,8 +118,8 @@ const InvestmentComparisonChart = ({ width, height, data }: Props) => {
     <Card className="w-full">
       <CardHeader>
         <CardTitle className="text-center text-base">
-          HDFC_Small_Cap_Fund_-_Growth_Option_-_Direct_Plan — {data.duration} (
-          {formatDate(data.startDate)} {'->'} {formatDate(data.endDate)})
+          {data.title} — {data.duration} ({formatDate(data.startDate)} {'->'}{' '}
+          {formatDate(data.endDate)})
         </CardTitle>
       </CardHeader>
       <CardContent>

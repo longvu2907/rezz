@@ -406,7 +406,7 @@ const FundCardsList = () => {
                           <InvestmentComparisonChart
                             width={'100%'}
                             height={300}
-                            data={card.stats}
+                            data={{ ...card.stats, title: card.displayName }}
                           />
                         </TooltipTrigger>
                         <TooltipContent>
@@ -448,7 +448,9 @@ const FundCardsList = () => {
 
           {focusedFundCard?.fundName === card.fundName && isMobile && (
             <div className="mt-4 border border-border rounded p-4 flex flex-col gap-4 items-center">
-              <InvestmentComparisonChart data={card.stats} />
+              <InvestmentComparisonChart
+                data={{ ...card.stats, title: card.displayName }}
+              />
               <p>
                 Lorem ipsum dolor sit amet, consectetur adipisicing elit.
                 Dignissimos quidem consequuntur voluptatibus quasi, ut molestiae
