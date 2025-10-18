@@ -26,14 +26,14 @@ const InvestmentComparisonChart = ({ width, height, data }: Props) => {
       name: 'SIP',
       'Amount Invested': data.baseCapital,
       Profit: data.baseRedemption,
-      xirr: data.baseXIRR ? `${(data.baseXIRR * 100).toFixed(2)}%` : 'N/A',
+      xirr: data.baseXIRR,
       totalValue: (data.baseCapital ?? 0) + (data.baseRedemption || 0),
     },
     {
       name: 'Smart Signals',
       'Amount Invested': data.smartCapital,
       Profit: data.smartRedemption,
-      xirr: data.smartXIRR ? `${(data.smartXIRR * 100).toFixed(2)}%` : 'N/A',
+      xirr: data.smartXIRR,
       totalValue: (data.smartCapital ?? 0) + (data.smartRedemption || 0),
     },
   ];
@@ -102,12 +102,12 @@ const InvestmentComparisonChart = ({ width, height, data }: Props) => {
       <text
         x={x + width / 2}
         y={y - 15}
-        fill="#16a34a"
+        fill={xirr && xirr > 0 ? '#16a34a' : '#dc2626'}
         textAnchor="middle"
         fontSize="14"
         fontWeight="700"
       >
-        XIRR: {xirr}
+        XIRR: {xirr ? `${(xirr * 100).toFixed(2)}%` : 'N/A'}
       </text>
     );
   };
@@ -158,10 +158,10 @@ const InvestmentComparisonChart = ({ width, height, data }: Props) => {
             </Bar>
 
             <Bar
-              dataKey="Negative Profit"
+              dataKey="Loss"
               stackId="a"
               radius={[4, 4, 0, 0]}
-              fill={'#f87171'}
+              fill={'#fb2c36'}
             />
             <Bar
               dataKey="Profit"
@@ -173,7 +173,7 @@ const InvestmentComparisonChart = ({ width, height, data }: Props) => {
                 <Cell
                   key={`cell-${index}`}
                   fill={
-                    entry?.Profit && entry?.Profit > 0 ? '#fb923c' : '#f87171'
+                    entry?.Profit && entry?.Profit > 0 ? '#fb923c' : '#fb2c36'
                   }
                 />
               ))}

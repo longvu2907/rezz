@@ -426,7 +426,7 @@ const FundCardsList = () => {
                       }
                     >
                       <DialogTrigger asChild>
-                        <Button>View Investment</Button>
+                        <Button variant="outline">View Investments</Button>
                       </DialogTrigger>
                       <DialogContent className="max-w-[700px]">
                         <DialogHeader>

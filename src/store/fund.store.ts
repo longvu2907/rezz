@@ -14,7 +14,7 @@ interface FundState {
 
 export const useFundStore = create<FundState>(set => ({
   selectedFunds: [],
-  selectedDateRange: '6M',
+  selectedDateRange: '1Y',
   customStartMonth: null,
 
   setSelectedFunds: value => {

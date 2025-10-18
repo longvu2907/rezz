@@ -44,8 +44,8 @@ export const ruleCashflow = pgTable('ui_rule_cashflows', {
   fundName: text('scheme').primaryKey(),
   strategyName: text('strategy_name'),
   date: date('dt').notNull(),
-  nav: integer('nav'),
-  cashflow: integer('cashflow').notNull(),
+  nav: real('nav'),
+  cashflow: real('cashflow').notNull(),
 });
 export type RuleCashflow = InferSelectModel<typeof ruleCashflow>;
 
@@ -86,8 +86,8 @@ export const portfolioFundsRelationship = relations(
 export const baseCashflow = pgTable('ui_base_cashflows', {
   fundName: text('scheme').primaryKey(),
   date: date('dt').notNull(),
-  nav: integer('nav'),
-  cashflow: integer('cashflow').notNull(),
+  nav: real('nav'),
+  cashflow: real('cashflow').notNull(),
 });
 export type BaseCashflow = InferSelectModel<typeof baseCashflow>;
 

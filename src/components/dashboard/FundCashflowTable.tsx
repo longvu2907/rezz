@@ -29,7 +29,7 @@ interface FundCashflowTableProps {
 
 interface CashflowData {
   date: string;
-  nav?: number | null;
+  nav?: number | string | null;
   sip?: number | null;
   smartSignal?: number | null;
 }
@@ -170,7 +170,7 @@ const FundCashflowTable: React.FC<FundCashflowTableProps> = ({
       dateSet.add(item.date);
       mergedData.push({
         date: item.date,
-        nav: item.nav,
+        nav: item.nav?.toFixed(2),
         sip: item.cashflow * MULTIPLIER,
         smartSignal: 0,
       });
@@ -180,7 +180,7 @@ const FundCashflowTable: React.FC<FundCashflowTableProps> = ({
       if (!dateSet.has(item.date)) {
         mergedData.push({
           date: item.date,
-          nav: item.nav,
+          nav: item.nav?.toFixed(2),
           sip: null,
           smartSignal: item.cashflow * MULTIPLIER,
         });
@@ -193,7 +193,7 @@ const FundCashflowTable: React.FC<FundCashflowTableProps> = ({
     });
 
     setData({
-      data: mergedData.filter(d => d.sip !== 0 && d.smartSignal !== 0),
+      data: mergedData.filter(d => d.sip !== 0 || d.smartSignal !== 0),
       isLoading: false,
     });
   };
