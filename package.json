@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev --turbopack",
     "build": "NODE_ENV=production next build --turbopack",
+    "migrate:data": "bun run ./scripts/migrate-data.ts",
     "start": "next start",
     "lint": "biome check",
     "format": "biome format --write"

@@ -1,13 +1,5 @@
 import { InferSelectModel, relations } from 'drizzle-orm';
-import {
-  date,
-  integer,
-  numeric,
-  pgTable,
-  real,
-  text,
-  uuid,
-} from 'drizzle-orm/pg-core';
+import { date, pgTable, real, text, uuid } from 'drizzle-orm/pg-core';
 
 export const fundNames = pgTable('ui_fund_names', {
   name: text('name').primaryKey(),
@@ -15,22 +7,6 @@ export const fundNames = pgTable('ui_fund_names', {
 export type FundName = InferSelectModel<typeof fundNames> & {
   displayName: string;
 };
-
-export const periodStats = pgTable('ui_period_stats', {
-  fundName: text('scheme').primaryKey(),
-  strategyName: text('strategy_name').notNull(),
-  startDate: date('start_date').notNull(),
-  endDate: date('end_date').notNull(),
-  baseXIRR: real('base_xirr'),
-  smartXIRR: real('smart_xirr'),
-  baseCapital: real('base_capital'),
-  smartCapital: real('smart_capital'),
-  avgBaseNav: real('avg_base_nav'),
-  avgSmartNav: real('avg_smart_nav'),
-  excessXIRR: real('excess_xirr'),
-  periodWindow: integer('period_window'),
-});
-export type PeriodStat = InferSelectModel<typeof periodStats>;
 
 export const probabilities = pgTable('ui_probabilities', {
   fundName: text('scheme').primaryKey(),
@@ -103,7 +79,7 @@ export type CombinedPerSchemeProbability = InferSelectModel<
   typeof combinedPerSchemeProbabilities
 >;
 
-export const graphPeriodStats = pgTable('period_stats', {
+export const periodStats = pgTable('period_stats', {
   fundName: text('scheme').primaryKey(),
   duration: text('duration'),
   startDate: date('start_date').notNull(),
@@ -122,4 +98,4 @@ export const graphPeriodStats = pgTable('period_stats', {
   excessNAV: real('excess_nav'),
   reason: text('reason'),
 });
-export type GraphPeriodStats = InferSelectModel<typeof graphPeriodStats>;
+export type GraphPeriodStats = InferSelectModel<typeof periodStats>;

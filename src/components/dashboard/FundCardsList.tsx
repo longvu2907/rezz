@@ -2,7 +2,7 @@
 
 import {
   getCombinedPerSchemeProbabilities,
-  getGraphPeriodStats,
+  getPeriodStats,
   getLatestPCheap,
 } from '@/actions/actions';
 import { Badge } from '@/components/ui/badge';
@@ -144,7 +144,7 @@ const FundCardsList = () => {
           if (signal.aborted) return Promise.resolve(null);
 
           return Promise.all([
-            getGraphPeriodStats(
+            getPeriodStats(
               fundName.name,
               startDateISO,
               endDateISO,

@@ -1,11 +1,11 @@
 'use server';
 
+import { GLOBAL_STRATEGY_NAME } from '@/constants';
 import { db } from '@/db/drizzle';
 import {
   baseCashflow,
   combinedPerSchemeProbabilities,
   fundNames,
-  graphPeriodStats,
   periodStats,
   portfolioFunds,
   probabilities,
@@ -13,9 +13,7 @@ import {
   userPortfolios,
 } from '@/db/schema';
 import { stackServerApp } from '@/stack/server';
-import { and, asc, desc, eq, gte, lte, or } from 'drizzle-orm';
-
-const GLOBAL_STRATEGY_NAME = 'strategy0';
+import { and, asc, desc, eq, gte, lte } from 'drizzle-orm';
 
 export const getFundNames = async () => {
   const data = await db.select().from(fundNames).orderBy(fundNames.name);
@@ -42,7 +40,7 @@ export async function getPeriodStats(
   scheme: string,
   startISO: string,
   endISO: string,
-  periodWindow: number,
+  duration: string,
 ) {
   const data = await db
     .select()
@@ -50,33 +48,9 @@ export async function getPeriodStats(
     .where(
       and(
         eq(periodStats.fundName, scheme),
-        eq(periodStats.strategyName, GLOBAL_STRATEGY_NAME),
         lte(periodStats.startDate, startISO),
         gte(periodStats.endDate, endISO),
-        eq(periodStats.periodWindow, periodWindow),
-      ),
-    )
-    .limit(1)
-    .$withCache();
-
-  return data?.[0] ?? null;
-}
-
-export async function getGraphPeriodStats(
-  scheme: string,
-  startISO: string,
-  endISO: string,
-  duration: string,
-) {
-  const data = await db
-    .select()
-    .from(graphPeriodStats)
-    .where(
-      and(
-        eq(graphPeriodStats.fundName, scheme),
-        lte(graphPeriodStats.startDate, startISO),
-        gte(graphPeriodStats.endDate, endISO),
-        eq(graphPeriodStats.duration, duration),
+        eq(periodStats.duration, duration),
       ),
     )
     .limit(1)
