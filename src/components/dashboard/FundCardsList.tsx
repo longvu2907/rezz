@@ -1,10 +1,6 @@
 'use client';
 
-import {
-  getCombinedPerSchemeProbabilities,
-  getPeriodStats,
-  getLatestPCheap,
-} from '@/actions/actions';
+import { getBatchFundCardData } from '@/actions/actions';
 import { Badge } from '@/components/ui/badge';
 import { GraphPeriodStats } from '@/db/schema';
 import { formatDate } from '@/lib/utils';
@@ -59,10 +55,7 @@ const FundCardsList = () => {
         setLoading(true);
         setError(null);
 
-        // Check if request was cancelled
-        if (signal.aborted) {
-          return;
-        }
+        if (signal.aborted) return;
 
         const today = new Date(2025, 7, 1);
         let startDate = new Date();
@@ -127,7 +120,6 @@ const FundCardsList = () => {
           }
         }
 
-        // Get first day of the month for both start and end dates (timezone-safe)
         const startYear = startDate.getFullYear();
         const startMonth = (startDate.getMonth() + 1)
           .toString()
@@ -140,40 +132,28 @@ const FundCardsList = () => {
 
         if (signal.aborted) return;
 
-        const promises = selectedFunds.map(fundName => {
-          if (signal.aborted) return Promise.resolve(null);
+        // OPTIMIZED: Single batch call instead of multiple sequential calls
+        const schemes = selectedFunds.map(f => f.name);
+        const batchResults = await getBatchFundCardData(
+          schemes,
+          startDateISO,
+          endDateISO,
+          selectedDateRange.toLowerCase(),
+        );
 
-          return Promise.all([
-            getPeriodStats(
-              fundName.name,
-              startDateISO,
-              endDateISO,
-              selectedDateRange.toLowerCase(),
-            ),
-            getLatestPCheap(fundName.name),
-            getCombinedPerSchemeProbabilities(
-              fundName.name,
-              selectedDateRange.toLowerCase(),
-            ),
-          ]).then(([stats, signal_data, combinedPerSchemeProbabilities]) => {
-            if (signal.aborted) return null;
+        if (signal.aborted) return;
 
-            const pCheap = signal_data?.pCheap ?? 0.5;
+        // Map results back to fund cards with display names
+        const cardData: FundCardData[] = batchResults.map((result, idx) => ({
+          fundName: result.fundName,
+          displayName: selectedFunds[idx].displayName,
+          pCheap: result.pCheap,
+          pCheapDate: result.pCheapDate,
+          stats: result.stats,
+          winRate: result.winRate,
+        }));
 
-            return {
-              fundName: fundName.name,
-              displayName: fundName.displayName,
-              pCheap,
-              stats,
-              pCheapDate: signal_data?.date ?? '',
-              winRate: combinedPerSchemeProbabilities?.winRate ?? 0,
-            };
-          });
-        });
-
-        const results = await Promise.all(promises);
-        const cardData = results.filter(Boolean);
-        setFundCards(cardData as FundCardData[]);
+        setFundCards(cardData);
       } catch (err: any) {
         if (!signal.aborted) {
           setError('Failed to load fund data');
@@ -189,28 +169,24 @@ const FundCardsList = () => {
   );
 
   useEffect(() => {
-    // Cancel previous request
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
     }
 
-    // Clear previous debounce timer
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current);
     }
 
-    // Create new abort controller for this request
     abortControllerRef.current = new AbortController();
     const currentController = abortControllerRef.current;
 
-    // Debounce the API calls (300ms delay)
+    // Reduced debounce to 150ms for faster response
     debounceTimerRef.current = setTimeout(() => {
       if (!currentController.signal.aborted) {
         loadFundCards(currentController.signal);
       }
-    }, 300);
+    }, 150);
 
-    // Cleanup on unmount
     return () => {
       if (abortControllerRef.current) {
         abortControllerRef.current.abort();
@@ -347,8 +323,8 @@ const FundCardsList = () => {
                     <span className="font-bold">
                       {(card.winRate * 100)?.toFixed(2)}%
                     </span>{' '}
-                    of the time than SIP for any {card.stats.duration}
-                    period on average
+                    of the time than SIP for any {card.stats.duration} period on
+                    average
                   </p>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">

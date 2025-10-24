@@ -13,7 +13,23 @@ import {
   userPortfolios,
 } from '@/db/schema';
 import { stackServerApp } from '@/stack/server';
-import { and, asc, desc, eq, gte, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, lte, inArray } from 'drizzle-orm';
+
+// Simple in-memory cache for server actions to reduce DB pressure for
+// frequently repeated batch queries. Keys are deterministic strings; values
+// are cached for `DEFAULT_TTL_MS` milliseconds.
+const DEFAULT_TTL_MS = 30_000; // 30s
+const _cache = new Map<string, { expires: number; value: any }>();
+
+async function cached<T>(key: string, ttlMs: number, fn: () => Promise<T>) {
+  const now = Date.now();
+  const existing = _cache.get(key);
+  if (existing && existing.expires > now) return existing.value as T;
+
+  const value = await fn();
+  _cache.set(key, { expires: now + ttlMs, value });
+  return value;
+}
 
 export const getFundNames = async () => {
   const data = await db.select().from(fundNames).orderBy(fundNames.name);
@@ -36,6 +52,36 @@ export async function getLatestPCheap(scheme: string) {
   return data?.[0] ?? null;
 }
 
+// NEW: Batch fetch latest pCheap for multiple schemes at once
+export async function getBatchLatestPCheap(schemes: string[]) {
+  if (schemes.length === 0) return [];
+  const sorted = [...schemes].slice().sort();
+  const key = `latest_pcheap:${GLOBAL_STRATEGY_NAME}:${sorted.join('|')}`;
+
+  return cached(key, DEFAULT_TTL_MS, async () => {
+    const data = await db
+      .select()
+      .from(probabilities)
+      .where(
+        and(
+          inArray(probabilities.fundName, schemes),
+          eq(probabilities.strategyName, GLOBAL_STRATEGY_NAME),
+        ),
+      )
+      .orderBy(desc(probabilities.date));
+
+    // Get only the latest for each scheme (DB ordering helps but we dedupe client-side)
+    const latestByScheme = new Map<string, any>();
+    for (const row of data) {
+      if (!latestByScheme.has(row.fundName)) {
+        latestByScheme.set(row.fundName, row);
+      }
+    }
+
+    return Array.from(latestByScheme.values());
+  });
+}
+
 export async function getPeriodStats(
   scheme: string,
   startISO: string,
@@ -53,10 +99,101 @@ export async function getPeriodStats(
         eq(periodStats.duration, duration),
       ),
     )
-    .limit(1)
-    .$withCache();
-
+    .limit(1);
   return data?.[0] ?? null;
+}
+
+// NEW: Batch fetch period stats for multiple schemes
+export async function getBatchPeriodStats(
+  schemes: string[],
+  startISO: string,
+  endISO: string,
+  duration: string,
+) {
+  if (schemes.length === 0) return [];
+  const sorted = [...schemes].slice().sort();
+  const key = `period_stats:${duration}:${startISO}:${endISO}:${sorted.join(
+    '|',
+  )}`;
+
+  return cached(key, DEFAULT_TTL_MS, async () => {
+    const data = await db
+      .select()
+      .from(periodStats)
+      .where(
+        and(
+          inArray(periodStats.fundName, schemes),
+          lte(periodStats.startDate, startISO),
+          gte(periodStats.endDate, endISO),
+          eq(periodStats.duration, duration),
+        ),
+      );
+
+    // Return only first match per scheme
+    const statsByScheme = new Map<string, any>();
+    for (const row of data) {
+      if (!statsByScheme.has(row.fundName)) {
+        statsByScheme.set(row.fundName, row);
+      }
+    }
+
+    return Array.from(statsByScheme.values());
+  });
+}
+
+// NEW: Batch fetch combined probabilities for multiple schemes
+export async function getBatchCombinedPerSchemeProbabilities(
+  schemes: string[],
+  duration: string,
+) {
+  if (schemes.length === 0) return [];
+  const sorted = [...schemes].slice().sort();
+  const key = `combined_probs:${duration}:${sorted.join('|')}`;
+
+  return cached(key, DEFAULT_TTL_MS, async () => {
+    const data = await db
+      .select()
+      .from(combinedPerSchemeProbabilities)
+      .where(
+        and(
+          inArray(combinedPerSchemeProbabilities.fundName, schemes),
+          eq(combinedPerSchemeProbabilities.duration, duration),
+        ),
+      );
+
+    return data;
+  });
+}
+
+// NEW: Single optimized call to fetch all fund card data
+export async function getBatchFundCardData(
+  schemes: string[],
+  startISO: string,
+  endISO: string,
+  duration: string,
+) {
+  if (schemes.length === 0) return [];
+
+  // Fetch all data in parallel with a single batch query each
+  const [periodStatsData, pCheapData, probabilitiesData] = await Promise.all([
+    getBatchPeriodStats(schemes, startISO, endISO, duration),
+    getBatchLatestPCheap(schemes),
+    getBatchCombinedPerSchemeProbabilities(schemes, duration),
+  ]);
+
+  // Create lookup maps for O(1) access
+  const statsMap = new Map(periodStatsData.map(s => [s.fundName, s]));
+  const pCheapMap = new Map(pCheapData.map(p => [p.fundName, p]));
+  const probMap = new Map(probabilitiesData.map(p => [p.fundName, p]));
+
+  // Combine results
+  return schemes.map(scheme => ({
+    fundName: scheme,
+    stats: statsMap.get(scheme) ?? null,
+    pCheap: pCheapMap.get(scheme)?.pCheap ?? 0.5,
+    pCheapDate: pCheapMap.get(scheme)?.date ?? '',
+    winRate: probMap.get(scheme)?.winRate ?? 0,
+  }));
 }
 
 export async function getBaseEvents(
@@ -133,33 +270,6 @@ export async function addFundToPortfolio(
   return data?.[0] ?? null;
 }
 
-export async function getPortfolioFunds(portfolioId: string) {
-  const data = await db
-    .select()
-    .from(portfolioFunds)
-    .where(eq(portfolioFunds.portfolioId, portfolioId))
-    .orderBy(asc(portfolioFunds.fundName));
-
-  return data;
-}
-
-export async function removeFundFromPortfolio(
-  portfolioId: string,
-  fundName: string,
-) {
-  const data = await db
-    .delete(portfolioFunds)
-    .where(
-      and(
-        eq(portfolioFunds.portfolioId, portfolioId),
-        eq(portfolioFunds.fundName, fundName),
-      ),
-    )
-    .returning();
-
-  return data?.[0] ?? null;
-}
-
 export async function createPortfolioWithSchemes(
   name: string,
   schemes: string[],
@@ -167,7 +277,6 @@ export async function createPortfolioWithSchemes(
   const user = await stackServerApp.getUser();
   if (!user) throw new Error('User not authenticated');
 
-  // Create the portfolio first
   const [newPortfolio] = await db
     .insert(userPortfolios)
     .values({
@@ -177,7 +286,6 @@ export async function createPortfolioWithSchemes(
     .returning();
 
   if (newPortfolio && newPortfolio.id) {
-    // Then add the funds to the portfolio
     const insertValues = schemes.map(scheme => ({
       portfolioId: newPortfolio.id,
       fundName: scheme,
@@ -215,7 +323,6 @@ export async function updatePortfolioFunds(
   const user = await stackServerApp.getUser();
   if (!user) throw new Error('User not authenticated');
 
-  // First, verify the portfolio belongs to the user
   const portfolio = await db.query.userPortfolios.findFirst({
     where: (userPortfolio, { eq, and }) =>
       and(eq(userPortfolio.id, portfolioId), eq(userPortfolio.userId, user.id)),
@@ -223,12 +330,10 @@ export async function updatePortfolioFunds(
 
   if (!portfolio) throw new Error('Portfolio not found or access denied');
 
-  // Remove existing funds
   await db
     .delete(portfolioFunds)
     .where(eq(portfolioFunds.portfolioId, portfolioId));
 
-  // Add new funds
   if (schemes.length > 0) {
     const insertValues = schemes.map(scheme => ({
       portfolioId,
