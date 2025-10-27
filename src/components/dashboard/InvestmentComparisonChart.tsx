@@ -24,17 +24,18 @@ const InvestmentComparisonChart = ({ width, height, data }: Props) => {
   const charData = [
     {
       name: 'SIP',
-      'Amount Invested': data.baseCapital,
-      Profit: data.baseRedemption,
+      'Amount Invested': (data.baseCapital ?? 0) * 1000,
+      Profit: ((data.baseRedemption ?? 0) - (data.baseCapital ?? 0)) * 1000,
       xirr: data.baseXIRR,
-      totalValue: (data.baseCapital ?? 0) + (data.baseRedemption || 0),
+      totalValue: ((data.baseCapital ?? 0) + (data.baseRedemption ?? 0)) * 1000,
     },
     {
       name: 'Smart Signals',
-      'Amount Invested': data.smartCapital,
-      Profit: data.smartRedemption,
+      'Amount Invested': (data.smartCapital ?? 0) * 1000,
+      Profit: ((data.smartRedemption ?? 0) - (data.smartCapital ?? 0)) * 1000,
       xirr: data.smartXIRR,
-      totalValue: (data.smartCapital ?? 0) + (data.smartRedemption || 0),
+      totalValue:
+        ((data.smartCapital ?? 0) + (data.smartRedemption ?? 0)) * 1000,
     },
   ];
 
@@ -44,13 +45,17 @@ const InvestmentComparisonChart = ({ width, height, data }: Props) => {
         <div className="bg-white border border-gray-200 rounded-lg shadow-lg p-3">
           <p className="font-semibold mb-2">{payload[0].payload.name}</p>
           <p className="text-sm text-blue-600">
-            Amount Invested: ₹{payload[0].payload['Amount Invested'].toFixed(2)}
+            Amount Invested: ₹
+            {(payload[0].payload['Amount Invested'] / 1000).toFixed(2)}K
           </p>
           <p className="text-sm text-orange-600">
-            Profit: ₹{payload[0].payload.Profit.toFixed(2)}
+            Profit: ₹{(payload[0].payload.Profit / 1000).toFixed(2)}K
           </p>
           <p className="text-sm text-green-600 font-semibold mt-1">
-            XIRR: {payload[0].payload.xirr}
+            XIRR:{' '}
+            {payload[0].payload.xirr
+              ? `${(payload[0].payload.xirr * 100).toFixed(2)}%`
+              : 'N/A'}
           </p>
         </div>
       );
@@ -71,7 +76,7 @@ const InvestmentComparisonChart = ({ width, height, data }: Props) => {
           fontSize="14"
           fontWeight="600"
         >
-          ₹{value.toFixed(2)}
+          ₹{(value / 1000).toFixed(2)}K
         </text>
       );
     }
@@ -86,7 +91,7 @@ const InvestmentComparisonChart = ({ width, height, data }: Props) => {
           fontSize="14"
           fontWeight="600"
         >
-          {value.toFixed(2)}
+          {(value / 1000).toFixed(2)}K
         </text>
       );
     }

@@ -13,7 +13,17 @@ import {
   userPortfolios,
 } from '@/db/schema';
 import { stackServerApp } from '@/stack/server';
-import { and, asc, desc, eq, gte, lte, inArray } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  lte,
+  inArray,
+  not,
+  isNotNull,
+} from 'drizzle-orm';
 
 // Simple in-memory cache for server actions to reduce DB pressure for
 // frequently repeated batch queries. Keys are deterministic strings; values
@@ -238,6 +248,28 @@ export async function getRuleEvents(
   return data;
 }
 
+export async function getPCheapEvents(
+  scheme: string,
+  startISO: string,
+  endISO: string,
+  strategyName = GLOBAL_STRATEGY_NAME,
+) {
+  const data = await db
+    .select()
+    .from(probabilities)
+    .where(
+      and(
+        eq(probabilities.fundName, scheme),
+        eq(probabilities.strategyName, strategyName),
+        gte(probabilities.date, startISO),
+        lte(probabilities.date, endISO),
+      ),
+    )
+    .orderBy(asc(probabilities.date));
+
+  return data;
+}
+
 export async function getUserPortfolios() {
   const user = await stackServerApp.getUser();
   if (!user) throw new Error('User not authenticated');
@@ -347,20 +379,13 @@ export async function updatePortfolioFunds(
   return portfolio;
 }
 
-export async function getCombinedPerSchemeProbabilities(
-  scheme: string,
-  duration: string,
-) {
+export async function getLatestPeriodStatsEndDate() {
   const data = await db
-    .select()
-    .from(combinedPerSchemeProbabilities)
-    .where(
-      and(
-        eq(combinedPerSchemeProbabilities.fundName, scheme),
-        eq(combinedPerSchemeProbabilities.duration, duration),
-      ),
-    )
+    .select({ endDate: periodStats.endDate })
+    .from(periodStats)
+    .where(isNotNull(periodStats.endDate))
+    .orderBy(desc(periodStats.endDate))
     .limit(1);
 
-  return data?.[0] ?? null;
+  return data?.[0]?.endDate ?? null;
 }

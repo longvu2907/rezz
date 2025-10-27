@@ -1,8 +1,12 @@
 'use client';
 
-import { getBatchFundCardData } from '@/actions/actions';
+import {
+  getBatchFundCardData,
+  getLatestPeriodStatsEndDate,
+} from '@/actions/actions';
 import { Badge } from '@/components/ui/badge';
 import { GraphPeriodStats } from '@/db/schema';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { formatDate } from '@/lib/utils';
 import { useFundStore } from '@/store/fund.store';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -14,10 +18,9 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '../ui/dialog';
-import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
+import { Tooltip } from '../ui/tooltip';
 import FundCashflowTable from './FundCashflowTable';
 import InvestmentComparisonChart from './InvestmentComparisonChart';
-import { useIsMobile } from '@/hooks/use-mobile';
 
 interface FundCardData {
   fundName: string;
@@ -57,7 +60,9 @@ const FundCardsList = () => {
 
         if (signal.aborted) return;
 
-        const today = new Date(2025, 7, 1);
+        // Get the latest end date from period_stats instead of hardcoding
+        const latestEndDate = await getLatestPeriodStatsEndDate();
+        const today = latestEndDate ? new Date(latestEndDate) : new Date();
         let startDate = new Date();
         let endDate = new Date();
         let windowPeriod = 12;
@@ -258,16 +263,7 @@ const FundCardsList = () => {
       {fundCards.map(card => (
         <div key={card.fundName}>
           <div
-            className={`border rounded p-4 cursor-pointer transition-colors ${
-              focusedFundCard?.fundName === card.fundName
-                ? 'border-brand bg-brand/5'
-                : 'border-border hover:bg-hover'
-            }`}
-            onClick={() =>
-              setFocusedFundCard(prev =>
-                prev?.fundName === card.fundName ? null : card,
-              )
-            }
+            className={`border rounded p-4 transition-colors ${'border-border hover:bg-hover'}`}
           >
             <div className="flex justify-between items-start mb-3">
               <h3 className="text-foreground font-bold">{card.displayName}</h3>
@@ -311,11 +307,11 @@ const FundCardsList = () => {
                   <p className="text-sm">
                     Avg NAV bought is{' '}
                     <span className="font-bold">
-                      {card.stats.smartAvgNAV?.toFixed(2)}
+                      {card.stats.smartAvgNAV?.toFixed(2) + 'K'}
                     </span>{' '}
                     compared to{' '}
                     <span className="font-bold">
-                      {card.stats.baseAvgNAV?.toFixed(2)}
+                      {card.stats.baseAvgNAV?.toFixed(2) + 'K'}
                     </span>
                   </p>
                   <p className="text-sm">
@@ -348,7 +344,7 @@ const FundCardsList = () => {
                       </div>
                       <div className="text-sm">
                         <span className="font-medium">Avg NAV:</span> ₹
-                        {card.stats?.baseAvgNAV?.toFixed(2) || 'N/A'}
+                        {card.stats?.baseAvgNAV?.toFixed(2) + 'K' || 'N/A'}
                       </div>
                     </div>
 
@@ -371,29 +367,48 @@ const FundCardsList = () => {
                       </div>
                       <div className="text-sm">
                         <span className="font-medium">Avg NAV:</span> ₹
-                        {card.stats?.smartAvgNAV?.toFixed(2) || 'N/A'}
+                        {card.stats?.smartAvgNAV?.toFixed(2) + 'K' || 'N/A'}
                       </div>
                     </div>
                   </div>
                   <div className="col-span-2 flex flex-col justify-between">
                     <div className="flex items-center justify-center col-span-1">
                       <Tooltip>
-                        <TooltipTrigger asChild>
-                          <InvestmentComparisonChart
-                            width={'100%'}
-                            height={300}
-                            data={{ ...card.stats, title: card.displayName }}
-                          />
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          <p>Click to enlarge</p>
-                        </TooltipContent>
+                        <InvestmentComparisonChart
+                          width={'100%'}
+                          height={300}
+                          data={{ ...card.stats, title: card.displayName }}
+                        />
                       </Tooltip>
                     </div>
                   </div>
                 </div>
 
                 {!isMobile && (
+                  <div className="flex justify-center">
+                    <Dialog
+                      open={openDialogFund === card.fundName}
+                      onOpenChange={isOpen =>
+                        setOpenDialogFund(isOpen ? card.fundName : null)
+                      }
+                    >
+                      <DialogTrigger asChild>
+                        <Button variant="outline">View Investments</Button>
+                      </DialogTrigger>
+                      <DialogContent className="max-w-[700px]">
+                        <DialogHeader>
+                          <DialogTitle>Investment Details</DialogTitle>
+                        </DialogHeader>
+                        <FundCashflowTable
+                          fundName={card.fundName}
+                          fundDisplayName={card.displayName}
+                        />
+                      </DialogContent>
+                    </Dialog>
+                  </div>
+                )}
+
+                {isMobile && (
                   <div className="flex justify-center">
                     <Dialog
                       open={openDialogFund === card.fundName}

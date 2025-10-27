@@ -1,4 +1,8 @@
-import { getBaseEvents, getRuleEvents } from '@/actions/actions';
+import {
+  getBaseEvents,
+  getRuleEvents,
+  getPCheapEvents,
+} from '@/actions/actions';
 import { DateRangePicker } from '@/components/ui/date-range-picker';
 import { useFundStore } from '@/store/fund.store';
 import React, { useEffect, useState } from 'react';
@@ -32,6 +36,7 @@ interface CashflowData {
   nav?: number | string | null;
   sip?: number | null;
   smartSignal?: number | null;
+  pCheap?: number | null;
 }
 
 const MULTIPLIER = -1;
@@ -42,7 +47,7 @@ const FundCashflowTable: React.FC<FundCashflowTableProps> = ({
 }) => {
   const { selectedDateRange } = useFundStore();
   const [sorting, setSorting] = useState<SortingState>([
-    { id: 'date', desc: true },
+    { id: 'date', desc: false },
   ]);
 
   const [data, setData] = useState<{
@@ -76,7 +81,8 @@ const FundCashflowTable: React.FC<FundCashflowTableProps> = ({
       default:
         startDate.setFullYear(today.getFullYear() - 1);
     }
-    return { start: startDate, end: today };
+    const endOfMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+    return { start: startDate, end: endOfMonth };
   };
 
   const { start, end } = getDateRange();
@@ -123,17 +129,38 @@ const FundCashflowTable: React.FC<FundCashflowTableProps> = ({
     {
       accessorKey: 'nav',
       header: 'NAV',
-      cell: ({ row }) => <div>{row.getValue('nav')}</div>,
+      cell: ({ row }) => {
+        const value = row.getValue('nav') as string | null;
+        return (
+          <div>
+            {value ? (parseFloat(value) * 1000).toLocaleString('en-US') : '-'}
+          </div>
+        );
+      },
     },
     {
       accessorKey: 'sip',
       header: 'Baseline',
-      cell: ({ row }) => <div>{row.getValue('sip')}</div>,
+      cell: ({ row }) => {
+        const value = row.getValue('sip') as number | null;
+        return (
+          <div>
+            {value ? (Math.abs(value) * 1000).toLocaleString('en-US') : '-'}
+          </div>
+        );
+      },
     },
     {
       accessorKey: 'smartSignal',
       header: 'Smart Signal',
-      cell: ({ row }) => <div>{row.getValue('smartSignal')}</div>,
+      cell: ({ row }) => {
+        const value = row.getValue('smartSignal') as number | null;
+        return (
+          <div>
+            {value ? (Math.abs(value) * 1000).toLocaleString('en-US') : '-'}
+          </div>
+        );
+      },
     },
   ];
 
@@ -150,13 +177,18 @@ const FundCashflowTable: React.FC<FundCashflowTableProps> = ({
 
   const loadData = async () => {
     setData(prev => ({ ...prev, isLoading: true }));
-    const [base, rule] = await Promise.all([
+    const [base, rule, pCheap] = await Promise.all([
       getBaseEvents(
         fundName,
         filterStart.toISOString(),
         filterEnd.toISOString(),
       ),
       getRuleEvents(
+        fundName,
+        filterStart.toISOString(),
+        filterEnd.toISOString(),
+      ),
+      getPCheapEvents(
         fundName,
         filterStart.toISOString(),
         filterEnd.toISOString(),
@@ -173,6 +205,7 @@ const FundCashflowTable: React.FC<FundCashflowTableProps> = ({
         nav: item.nav?.toFixed(2),
         sip: item.cashflow * MULTIPLIER,
         smartSignal: 0,
+        pCheap: null,
       });
     });
 
@@ -183,12 +216,20 @@ const FundCashflowTable: React.FC<FundCashflowTableProps> = ({
           nav: item.nav?.toFixed(2),
           sip: null,
           smartSignal: item.cashflow * MULTIPLIER,
+          pCheap: null,
         });
       } else {
         const existing = mergedData.find(d => d.date === item.date);
         if (existing) {
           existing.smartSignal = item.cashflow * MULTIPLIER;
         }
+      }
+    });
+
+    pCheap.forEach(item => {
+      const existing = mergedData.find(d => d.date === item.date);
+      if (existing) {
+        existing.pCheap = item.pCheap;
       }
     });
 
@@ -202,10 +243,35 @@ const FundCashflowTable: React.FC<FundCashflowTableProps> = ({
     loadData();
   }, [dateRange]);
 
+  const downloadCSV = () => {
+    const csvRows = [
+      ['Date', 'NAV', 'Baseline', 'Smart Signal', 'P-Cheap'],
+      ...data.data.map(row => [
+        row.date,
+        row.nav ? parseFloat(row.nav as string) * 1000 : '',
+        row.sip ? Math.abs(row.sip) * 1000 : '',
+        row.smartSignal ? Math.abs(row.smartSignal) * 1000 : '',
+        row.pCheap ? row.pCheap.toFixed(2) : '',
+      ]),
+    ];
+    const csvContent = csvRows.map(row => row.join(',')).join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    if (link.download !== undefined) {
+      const url = URL.createObjectURL(blob);
+      link.setAttribute('href', url);
+      link.setAttribute('download', `${fundDisplayName}.csv`);
+      link.style.visibility = 'hidden';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+  };
+
   return (
     <div className="border rounded p-4 mb-4">
       <h2 className="font-bold mb-2">Fund Name: {fundDisplayName}</h2>
-      <div className="flex gap-4 mb-4 items-center">
+      <div className="flex gap-4 mb-4 items-center justify-between">
         <DateRangePicker
           initialDateFrom={filterStart}
           initialDateTo={filterEnd}
@@ -213,6 +279,9 @@ const FundCashflowTable: React.FC<FundCashflowTableProps> = ({
           showCompare={false}
           align="center"
         />
+        <Button onClick={downloadCSV} variant="outline">
+          Download CSV
+        </Button>
       </div>
       {data.isLoading ? (
         <Table>
@@ -227,6 +296,12 @@ const FundCashflowTable: React.FC<FundCashflowTableProps> = ({
                 </TableCell>
                 <TableCell>
                   <Skeleton className="h-4 w-[80px]" />
+                </TableCell>
+                <TableCell>
+                  <Skeleton className="h-4 w-[80px]" />
+                </TableCell>
+                <TableCell>
+                  <Skeleton className="h-4 w-[60px]" />
                 </TableCell>
               </TableRow>
             ))}
